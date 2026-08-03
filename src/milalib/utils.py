@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import niquests
 
@@ -12,6 +13,7 @@ logger = logging.getLogger(__name__)
 class Runner:
     simulators: dict = field(default_factory=dict)
     urlmap: dict = field(default_factory=dict)
+    filemap: dict = field(default_factory=dict)
     env: dict = field(default_factory=dict)
     timeout: float = 10
 
@@ -53,3 +55,12 @@ class Runner:
             )
             return None
         return response
+
+    async def read(self, pth) -> str:
+        if pth in self.filemap:
+            return self.filemap[pth]
+        return Path(pth).read_text()
+
+    def slurm_job_id(self) -> str | None:
+        """The Slurm job id this runner's environment (or the real process env) is scoped to."""
+        return self.env.get("SLURM_JOB_ID") or os.environ.get("SLURM_JOB_ID")

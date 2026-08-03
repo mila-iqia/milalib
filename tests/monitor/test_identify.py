@@ -4,10 +4,13 @@ from milalib.monitor.identify import (
     gpumap_from_dcgm_exporter,
     gpumap_from_dcgmi,
     gpumap_from_nvidia_smi,
+    parse_cpu_list,
+    real_cpu_mapping,
     real_gpu_mapping,
 )
+from milalib.utils import Runner
 
-from ..common import free_port, make_runner
+from ..common import cgroup_cpuset_path, free_port, make_runner
 
 # GPU-4004a4af-1c64-f496-9705-5da3521678c2
 UUID_RE = re.compile(r"^GPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
@@ -132,3 +135,57 @@ async def test_no_dcgmi(exporter_url):
     # Can fallback to exporter
     runner = make_runner(dcgmi_exists=False, exporter_url=exporter_url, mapping=[2, 3])
     assert await real_gpu_mapping(runner=runner) == {0: 2, 1: 3}
+
+
+def test_parse_cpu_list_range():
+    assert parse_cpu_list("32-35") == [32, 33, 34, 35]
+
+
+def test_parse_cpu_list_mixed():
+    assert parse_cpu_list("2,3,5-9") == [2, 3, 5, 6, 7, 8, 9]
+
+
+def test_parse_cpu_list_dedupes_and_sorts():
+    assert parse_cpu_list("5,3,3-4") == [3, 4, 5]
+
+
+async def test_real_cpu_mapping():
+    job_id = "12345"
+    runner = Runner(
+        env={"SLURM_JOB_ID": job_id},
+        filemap={cgroup_cpuset_path(job_id): "32-35"},
+    )
+    assert await real_cpu_mapping(runner) == {0: 32, 1: 33, 2: 34, 3: 35}
+
+
+async def test_real_cpu_mapping_mixed_ranges():
+    job_id = "12345"
+    runner = Runner(
+        env={"SLURM_JOB_ID": job_id},
+        filemap={cgroup_cpuset_path(job_id): "2,3,5-9"},
+    )
+    assert await real_cpu_mapping(runner) == {0: 2, 1: 3, 2: 5, 3: 6, 4: 7, 5: 8, 6: 9}
+
+
+async def test_real_cpu_mapping_no_job_id():
+    runner = Runner()
+    assert await real_cpu_mapping(runner) == {}
+
+
+async def test_real_cpu_mapping_unreadable_file():
+    # $SLURM_JOB_ID is set, but nothing populated the cgroup path in filemap
+    # and it obviously doesn't exist on the machine running the tests either
+    runner = Runner(env={"SLURM_JOB_ID": "99999999"})
+    assert await real_cpu_mapping(runner) == {}
+
+
+async def test_real_cpu_mapping_repeated_calls():
+    # Memoized per runner, like real_gpu_mapping -- must not crash on reuse
+    job_id = "12345"
+    runner = Runner(
+        env={"SLURM_JOB_ID": job_id},
+        filemap={cgroup_cpuset_path(job_id): "32-35"},
+    )
+    first = await real_cpu_mapping(runner)
+    second = await real_cpu_mapping(runner)
+    assert first == second == {0: 32, 1: 33, 2: 34, 3: 35}

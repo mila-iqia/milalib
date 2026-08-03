@@ -6,6 +6,25 @@ from prometheus_client.parser import text_string_to_metric_families
 
 from ..utils import Runner
 
+# This is where the list of CPUs allocated to the job lives
+_CPUSET_PATH = "/sys/fs/cgroup/system.slice/slurmstepd.scope/job_{job_id}/cpuset.cpus"
+
+
+def parse_cpu_list(spec: str) -> list[int]:
+    """Parse a cgroup cpuset spec like '32-35' or '2,3,5-9' into a sorted list
+    of physical core ids."""
+    cores = []
+    for token in spec.strip().split(","):
+        token = token.strip()
+        if not token:
+            continue
+        if "-" in token:
+            lo, hi = token.split("-", 1)
+            cores.extend(range(int(lo), int(hi) + 1))
+        else:
+            cores.append(int(token))
+    return sorted(set(cores))
+
 
 async def gpumap_from_nvidia_smi(runner=Runner()):
     try:
@@ -122,4 +141,38 @@ async def real_gpu_mapping(runner=Runner()) -> dict[int, int]:
     physical = {uuid: gpu_id for gpu_id, uuid in theirs.items()}
     result = {i: physical[uuid] for i, uuid in ours.items() if uuid in physical}
     _real_gpu_mapping_cache[runner] = result
+    return result
+
+
+_real_cpu_mapping_cache = weakref.WeakKeyDictionary()
+
+
+async def real_cpu_mapping(runner=Runner()) -> dict[int, int]:
+    """Return the physical CPU core IDs allocated to this Slurm job, keyed by
+    local index (0..N-1) -- the same numbering convention poll_system uses for
+    cpu0, cpu1, ... -- so per-core job metrics reported by physical core id
+    (e.g. slurm-job-exporter's slurm_job_core_usage_total{core="32"}) can be
+    related back to that numbering, and cores that aren't ours filtered out.
+
+    Returns an empty map if there's no Slurm job ($SLURM_JOB_ID unset) or the
+    cgroup file can't be read.
+    """
+    if runner in _real_cpu_mapping_cache:
+        return _real_cpu_mapping_cache[runner]
+
+    job_id = runner.slurm_job_id()
+    if not job_id:
+        return {}
+
+    try:
+        contents = await runner.read(_CPUSET_PATH.format(job_id=job_id))
+    except OSError:
+        return {}
+
+    cores = parse_cpu_list(contents)
+    if not cores:
+        return {}
+
+    result = dict(enumerate(cores))
+    _real_cpu_mapping_cache[runner] = result
     return result
