@@ -63,7 +63,7 @@ watcher.stop()
 Or, scoped to a block:
 
 ```python
-with monitor(interval=5, ...):
+with monitor(interval=5):
     ...  # train
 ```
 
@@ -79,10 +79,7 @@ from milalib.monitor.stream import stream_metrics
 
 
 async def main():
-    request = MetricRequest(
-        runner=directory.here().make_runner(),
-        metrics=["sm_occupancy"],
-    )
+    request = MetricRequest(metrics=["sm_occupancy"])
     async for value in stream_metrics(request, interval=0.1):
         print(value.timestamp, value.device, value.name, value.statistic, value.value)
 
