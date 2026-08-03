@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from serieux import CommandLineArguments, deserialize, serialize
 
+from ..place import directory
 from ..utils import Runner
 from .poll import MetricRequest, MetricValue, metric_descriptions
 from .stream import restrict_to_source, stream_metric_batches, stream_metrics
@@ -67,12 +68,13 @@ class Monitor:
     prometheus_url: str | None = None
 
     def build_runner(self) -> Runner:
-        runner = Runner(
-            urlmap={
-                "dcgm_exporter": self.exporter_url,
-                "slurm_exporter": self.slurm_exporter_url,
-                "prometheus": self.prometheus_url,
-            }
+        urlmap = {
+            "dcgm_exporter": self.exporter_url,
+            "slurm_exporter": self.slurm_exporter_url,
+            "prometheus": self.prometheus_url,
+        }
+        runner = directory.here().make_runner(
+            urlmap={k: v for k, v in urlmap.items() if v is not None}
         )
         if self.source is not None:
             runner = restrict_to_source(runner, self.source)

@@ -9,13 +9,22 @@ import niquests
 logger = logging.getLogger(__name__)
 
 
+default_urlmap = {
+    "dcgm_exporter": "http://localhost:9400",
+    "slurm_exporter": "http://localhost:9798",
+}
+
+
 @dataclass(kw_only=True, eq=False)
 class Runner:
-    simulators: dict = field(default_factory=dict)
-    urlmap: dict = field(default_factory=dict)
-    filemap: dict = field(default_factory=dict)
-    env: dict = field(default_factory=dict)
+    simulators: dict[str, str] = field(default_factory=dict)
+    urlmap: dict[str, str] = field(default_factory=dict)
+    filemap: dict[str, str] = field(default_factory=dict)
+    env: dict[str, str] = field(default_factory=dict)
     timeout: float = 10
+
+    def __post_init__(self):
+        self.urlmap = {**default_urlmap, **self.urlmap}
 
     async def exec(self, cmd, *args, env=None, **kwargs):
         env = {**self.env, **(env or {}), **os.environ}

@@ -4,8 +4,6 @@ import weakref
 
 from prometheus_client.parser import text_string_to_metric_families
 
-from ..utils import Runner
-
 # This is where the list of CPUs allocated to the job lives
 _CPUSET_PATH = "/sys/fs/cgroup/system.slice/slurmstepd.scope/job_{job_id}/cpuset.cpus"
 
