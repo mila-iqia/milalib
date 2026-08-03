@@ -59,12 +59,12 @@ class Monitor:
     # [alias: -i]
     interval: float = 5
 
-    # Metric names to poll (default: all of them)
+    # Metric names to poll (default: selected subset) (-m all to select all)
     # [alias: -m]
     # [action: append]
     metrics: list[str] = field(default_factory=list)
 
-    # Device names to poll (default: all of them)
+    # Device names to poll (default: selected subset)
     # [alias: -d]
     # [action: append]
     devices: list[str] = field(default_factory=list)
@@ -110,13 +110,17 @@ class Monitor:
         return runner
 
     def run(self) -> None:
+        metrics = self.metrics
+        if self.metrics and "all" in self.metrics:
+            metrics = True
+
         if self.list:
             asyncio.run(_list_metrics())
             return
 
         request = MetricRequest(
             runner=self.build_runner(),
-            metrics=set(self.metrics) if self.metrics else None,
+            metrics=metrics,
             devices=set(self.devices) if self.devices else None,
         )
         try:

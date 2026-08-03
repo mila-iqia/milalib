@@ -131,9 +131,9 @@ async def real_gpu_mapping(runner) -> dict[int, int]:
     ours = await gpumap_from_nvidia_smi(runner)
     if not ours:
         return {}
-    theirs = await gpumap_from_dcgmi(runner)
+    theirs = await gpumap_from_dcgm_exporter(runner)
     if theirs is None:
-        theirs = await gpumap_from_dcgm_exporter(runner)
+        theirs = await gpumap_from_dcgmi(runner)
     if not theirs:
         return {}
     physical = {uuid: gpu_id for gpu_id, uuid in theirs.items()}

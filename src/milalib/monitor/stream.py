@@ -13,10 +13,10 @@ from .poll import (
 )
 
 _GPU_POLLERS = [
-    poll_from_dcgmi,
     poll_from_dcgm_exporter,
     poll_from_slurm_exporter,
     poll_from_prometheus,
+    poll_from_dcgmi,
 ]
 
 
