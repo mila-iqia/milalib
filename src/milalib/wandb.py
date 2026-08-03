@@ -71,10 +71,10 @@ class WandbMonitor:
     interval: float = 5
 
     # Metric names to watch (True for all of them)
-    metrics: Collection[str] | True = True
+    metrics: Collection[str] | bool = True
 
     # Device names to watch, e.g. "system", "gpu0" (True for all of them)
-    devices: Collection[str] | True = True
+    devices: Collection[str] | bool = True
 
     # Prefix for the wandb keys; "" logs the metrics unprefixed
     prefix: str = DEFAULT_PREFIX
@@ -176,8 +176,8 @@ class WandbMonitor:
 def monitor(
     *,
     interval: float = 5,
-    metrics: list[str] | True = True,
-    devices: list[str] | True = True,
+    metrics: list[str] | bool = True,
+    devices: list[str] | bool = True,
     prefix: str = DEFAULT_PREFIX,
     runner: Runner | None = None,
     log: Callable[[dict], None] | None = None,
