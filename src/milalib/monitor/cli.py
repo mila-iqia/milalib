@@ -116,8 +116,8 @@ class Monitor:
 
         request = MetricRequest(
             runner=self.build_runner(),
-            metrics=set(self.metrics) if self.metrics else True,
-            devices=set(self.devices) if self.devices else True,
+            metrics=set(self.metrics) if self.metrics else None,
+            devices=set(self.devices) if self.devices else None,
         )
         try:
             asyncio.run(_sample(request) if self.sample else _stream(request, self.interval))
@@ -142,7 +142,7 @@ async def _sample(request: MetricRequest) -> None:
 
 
 async def _list_metrics() -> None:
-    descriptions = await metric_descriptions(MetricRequest(runner=Runner()))
+    descriptions = await metric_descriptions(MetricRequest(metrics=True, runner=Runner()))
     width = max((len(d.name) for d in descriptions), default=0)
 
     print("Metrics:")

@@ -26,7 +26,7 @@ GPU_ONLY_FIELDS = {
 }
 
 
-def make_request(runner=None, metrics=True, devices=True, **runner_kwargs):
+def make_request(runner=None, metrics=True, devices=None, **runner_kwargs):
     return MetricRequest(
         runner=runner if runner is not None else make_runner(**runner_kwargs),
         metrics=metrics,

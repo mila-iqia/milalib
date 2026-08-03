@@ -19,6 +19,14 @@ _MEMUSE_PATH = "/sys/fs/cgroup/system.slice/slurmstepd.scope/job_{job_id}/memory
 # This is where the hard limit for memory for the job can be found
 _MEMMAX_PATH = "/sys/fs/cgroup/system.slice/slurmstepd.scope/job_{job_id}/memory.max"
 
+_DEFAULT_METRICS = [
+    "gpu_util",
+    "mem_util",
+    "sm_occupancy",
+    "cpu_util",
+    "ram_util",
+]
+
 
 @dataclass(kw_only=True)
 class MetricRequest:
@@ -26,11 +34,11 @@ class MetricRequest:
     runner: Runner = None
 
     # The set of metric names we want to get, or True for all of them
-    metrics: bool | set[str] = True
+    metrics: set[str] | bool | None = None
 
     # The set of devices we want metrics for, or True for all of them. Each
     # member is interpreted as a regex, not a literal device name.
-    devices: bool | set[str] = True
+    devices: set[str] | None = None
 
     # A frozen timestamp to return, or 0 to use the current time
     frozen_time: int = 0
@@ -40,17 +48,18 @@ class MetricRequest:
             from ..place import directory
 
             self.runner = directory.here().make_runner()
+        if self.metrics is None:
+            self.metrics = set(_DEFAULT_METRICS)
         if self.metrics is not True:
             unknown = set(self.metrics) - known_metric_names()
             if unknown:
                 raise ValueError(f"Unknown metric(s): {', '.join(sorted(unknown))}")
-        if self.devices is not True:
+        if self.devices is None:
+            self._devices_re = re.compile(".*")
+        else:
             unknown = {d for d in self.devices if not _DEVICE_KIND_RE.match(d)}
             if unknown:
                 raise ValueError(f"Unknown device(s): {', '.join(sorted(unknown))}")
-        if self.devices is True:
-            self._devices_re = re.compile(".*")
-        else:
             self._devices_re = re.compile("|".join(f"(?:{pattern})" for pattern in self.devices))
 
     def timestamp(self):

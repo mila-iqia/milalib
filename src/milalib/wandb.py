@@ -70,11 +70,11 @@ class WandbMonitor:
     # Seconds between poll cycles
     interval: float = 5
 
-    # Metric names to watch (True for all of them)
-    metrics: Collection[str] | bool = True
+    # Metric names to watch (True for all of them, None for picked defaults)
+    metrics: Collection[str] | bool | None = None
 
     # Device names to watch, e.g. "system", "gpu0" (True for all of them)
-    devices: Collection[str] | bool = True
+    devices: Collection[str] | None = None
 
     # Prefix for the wandb keys; "" logs the metrics unprefixed
     prefix: str = DEFAULT_PREFIX
@@ -109,8 +109,8 @@ class WandbMonitor:
 
         self._request = MetricRequest(
             runner=self.runner,
-            metrics=True if self.metrics is True else set(self.metrics),
-            devices=True if self.devices is True else set(self.devices),
+            metrics=self.metrics,
+            devices=self.devices,
         )
         self._log = self.log if self.log is not None else _import_wandb().log
 
@@ -176,8 +176,8 @@ class WandbMonitor:
 def monitor(
     *,
     interval: float = 5,
-    metrics: list[str] | bool = True,
-    devices: list[str] | bool = True,
+    metrics: list[str] | bool | None = True,
+    devices: list[str] | None = None,
     prefix: str = DEFAULT_PREFIX,
     runner: Runner | None = None,
     log: Callable[[dict], None] | None = None,
