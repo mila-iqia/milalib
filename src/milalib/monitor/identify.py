@@ -1,6 +1,6 @@
 import asyncio
-import functools
 import re
+import weakref
 
 from prometheus_client.parser import text_string_to_metric_families
 
@@ -89,7 +89,9 @@ async def gpumap_from_dcgmi_exporter(runner=Runner()):
     return dict(sorted(idmap.items()))
 
 
-@functools.lru_cache
+_real_gpu_mapping_cache = weakref.WeakKeyDictionary()
+
+
 async def real_gpu_mapping(runner=Runner()) -> dict[int, int]:
     """Return the physical DCGM entity IDs for the GPUs allocated to this process.
 
@@ -97,7 +99,18 @@ async def real_gpu_mapping(runner=Runner()) -> dict[int, int]:
     only our GPUs. dcgmi discovery -l ignores restrictions and lists all physical
     GPUs. Match by UUID to get the right ID for dcgmi dmon -i.
     Returns an empty map if nvidia-smi or dcgmi is not available.
+
+    Memoized per runner instance -- this is expected to be called on every poll
+    cycle by callers that keep reusing the same runner, and the mapping does not
+    change over a process's lifetime. Plain functools.lru_cache doesn't work here:
+    it would cache the coroutine object itself rather than its result, and awaiting
+    the same coroutine twice raises. A plain dict keyed by id(runner) doesn't work
+    either: once a runner is garbage-collected, its id can be reused by an unrelated
+    object, which would then get served someone else's stale mapping. A
+    WeakKeyDictionary ties the cache entry's lifetime to the runner itself.
     """
+    if runner in _real_gpu_mapping_cache:
+        return _real_gpu_mapping_cache[runner]
     ours = await gpumap_from_nvidia_smi(runner)
     if not ours:
         return {}
@@ -107,4 +120,6 @@ async def real_gpu_mapping(runner=Runner()) -> dict[int, int]:
     if not theirs:
         return {}
     physical = {uuid: gpu_id for gpu_id, uuid in theirs.items()}
-    return {i: physical[uuid] for i, uuid in ours.items() if uuid in physical}
+    result = {i: physical[uuid] for i, uuid in ours.items() if uuid in physical}
+    _real_gpu_mapping_cache[runner] = result
+    return result
