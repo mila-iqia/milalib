@@ -26,7 +26,7 @@ def parse_cpu_list(spec: str) -> list[int]:
     return sorted(set(cores))
 
 
-async def gpumap_from_nvidia_smi(runner=Runner()):
+async def gpumap_from_nvidia_smi(runner):
     try:
         proc = await runner.exec(
             "nvidia-smi",
@@ -47,7 +47,7 @@ async def gpumap_from_nvidia_smi(runner=Runner()):
     return uuids
 
 
-async def gpumap_from_dcgmi(runner=Runner()):
+async def gpumap_from_dcgmi(runner):
     """Map each physical DCGM GPU ID to its device UUID, or None if unavailable.
 
     ``dcgmi discovery -l`` prints a bordered table where the GPU ID only appears
@@ -81,7 +81,7 @@ async def gpumap_from_dcgmi(runner=Runner()):
     return idmap
 
 
-async def gpumap_from_dcgm_exporter(runner=Runner()):
+async def gpumap_from_dcgm_exporter(runner):
     """Map each physical DCGM GPU ID to its device UUID, or None if unavailable.
 
     dcgm-exporter labels every per-GPU series it exposes on ``/metrics`` with
@@ -111,7 +111,7 @@ async def gpumap_from_dcgm_exporter(runner=Runner()):
 _real_gpu_mapping_cache = weakref.WeakKeyDictionary()
 
 
-async def real_gpu_mapping(runner=Runner()) -> dict[int, int]:
+async def real_gpu_mapping(runner) -> dict[int, int]:
     """Return the physical DCGM entity IDs for the GPUs allocated to this process.
 
     nvidia-smi respects cgroup / CUDA_VISIBLE_DEVICES restrictions, so it sees
@@ -147,7 +147,7 @@ async def real_gpu_mapping(runner=Runner()) -> dict[int, int]:
 _real_cpu_mapping_cache = weakref.WeakKeyDictionary()
 
 
-async def real_cpu_mapping(runner=Runner()) -> dict[int, int]:
+async def real_cpu_mapping(runner) -> dict[int, int]:
     """Return the physical CPU core IDs allocated to this Slurm job, keyed by
     local index (0..N-1) -- the same numbering convention poll_system uses for
     cpu0, cpu1, ... -- so per-core job metrics reported by physical core id

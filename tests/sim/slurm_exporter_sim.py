@@ -380,7 +380,7 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
 
-    seed = args.seed if args.seed is not None else os.environ.get("MILASIM_SEED", 0)
+    seed = args.seed if args.seed is not None else os.environ.get("MILASIM_SEED", "0")
     job_ids_raw = (
         args.job_ids if args.job_ids is not None else os.environ.get("MILASIM_SLURM_JOB_IDS")
     )

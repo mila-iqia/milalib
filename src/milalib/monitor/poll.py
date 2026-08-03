@@ -50,9 +50,7 @@ class MetricRequest:
     def wants(self, *, metric: str | None = None, device: str | None = None) -> bool:
         if metric is not None and not (self.metrics is True or metric in self.metrics):
             return False
-        if device is not None and not (self.devices is True or device in self.devices):
-            return False
-        return True
+        return not (device is not None and not (self.devices is True or device in self.devices))
 
 
 @dataclass(kw_only=True)

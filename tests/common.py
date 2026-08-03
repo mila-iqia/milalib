@@ -41,12 +41,14 @@ def make_runner(
     prometheus_url=None,
     slurm_exporter_url=None,
     ngpus=int(MILASIM_NGPUS),
-    mapping=[],
+    mapping=None,
     slurm_job_id=None,
     cpuset=None,
     mem_current=None,
     mem_max=None,
 ):
+    if mapping is None:
+        mapping = []
     env = {
         "MILASIM_SEED": MILASIM_SEED,
         "MILASIM_NGPUS": str(ngpus),

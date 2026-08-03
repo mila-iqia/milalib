@@ -22,8 +22,8 @@ import asyncio
 import atexit
 import logging
 import threading
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
-from typing import Callable, Collection
 
 from .monitor.poll import MetricRequest, MetricValue
 from .monitor.stream import stream_metric_batches

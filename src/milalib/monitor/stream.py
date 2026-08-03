@@ -1,6 +1,6 @@
 import asyncio
+from collections.abc import AsyncIterable
 from dataclasses import replace
-from typing import AsyncIterable
 
 from ..utils import Runner
 from .poll import (

@@ -99,7 +99,7 @@ def _clamp(v, lo, hi):
 
 
 def format_int(v):
-    return str(int(round(v)))
+    return str(round(v))
 
 
 def format_float6(v):
@@ -148,22 +148,36 @@ ACTIVITY_ENVELOPES = {
 }
 
 VIOLATION_METRICS = {
-    "DCGM_FI_DEV_POWER_VIOLATION": dict(
-        p_active=0.9, c0_range=(1e12, 3e14), rate_range=(1e3, 3e5)
-    ),
-    "DCGM_FI_DEV_THERMAL_VIOLATION": dict(p_active=0.5, c0_range=(1e9, 6e11), rate_range=(1, 2e4)),
-    "DCGM_FI_DEV_SYNC_BOOST_VIOLATION": dict(
-        p_active=0.05, c0_range=(1, 1e6), rate_range=(1, 100)
-    ),
-    "DCGM_FI_DEV_BOARD_LIMIT_VIOLATION": dict(
-        p_active=0.05, c0_range=(1, 1e6), rate_range=(1, 100)
-    ),
-    "DCGM_FI_DEV_LOW_UTIL_VIOLATION": dict(
-        p_active=0.9, c0_range=(7e14, 1.4e15), rate_range=(1e4, 5e5)
-    ),
-    "DCGM_FI_DEV_RELIABILITY_VIOLATION": dict(
-        p_active=0.05, c0_range=(1, 1e6), rate_range=(1, 50)
-    ),
+    "DCGM_FI_DEV_POWER_VIOLATION": {
+        "p_active": 0.9,
+        "c0_range": (1e12, 3e14),
+        "rate_range": (1e3, 3e5),
+    },
+    "DCGM_FI_DEV_THERMAL_VIOLATION": {
+        "p_active": 0.5,
+        "c0_range": (1e9, 6e11),
+        "rate_range": (1, 2e4),
+    },
+    "DCGM_FI_DEV_SYNC_BOOST_VIOLATION": {
+        "p_active": 0.05,
+        "c0_range": (1, 1e6),
+        "rate_range": (1, 100),
+    },
+    "DCGM_FI_DEV_BOARD_LIMIT_VIOLATION": {
+        "p_active": 0.05,
+        "c0_range": (1, 1e6),
+        "rate_range": (1, 100),
+    },
+    "DCGM_FI_DEV_LOW_UTIL_VIOLATION": {
+        "p_active": 0.9,
+        "c0_range": (7e14, 1.4e15),
+        "rate_range": (1e4, 5e5),
+    },
+    "DCGM_FI_DEV_RELIABILITY_VIOLATION": {
+        "p_active": 0.05,
+        "c0_range": (1, 1e6),
+        "rate_range": (1, 50),
+    },
 }
 
 
@@ -324,14 +338,18 @@ METRIC_DEFS = [
     ("DCGM_FI_PROF_PIPE_FP16_ACTIVE", "Ratio of cycles the fp16 pipes are active.", "gauge"),
     (
         "DCGM_FI_PROF_PCIE_TX_BYTES",
-        "The rate of data transmitted over the PCIe bus - including both protocol headers and "
-        "data payloads - in bytes per second.",
+        (
+            "The rate of data transmitted over the PCIe bus - including both protocol headers and "
+            "data payloads - in bytes per second."
+        ),
         "gauge",
     ),
     (
         "DCGM_FI_PROF_PCIE_RX_BYTES",
-        "The rate of data received over the PCIe bus - including both protocol headers and "
-        "data payloads - in bytes per second.",
+        (
+            "The rate of data received over the PCIe bus - including both protocol headers and "
+            "data payloads - in bytes per second."
+        ),
         "gauge",
     ),
 ]

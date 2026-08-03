@@ -126,7 +126,7 @@ def _clamp(v, lo, hi):
 
 def format_value(v, integer=False):
     if integer:
-        return str(int(round(v)))
+        return str(round(v))
     v = round(v, 4)
     if v == int(v):
         return str(int(v))
@@ -320,10 +320,8 @@ def duration_to_seconds(spec):
 def split_alternation(pattern):
     """`^a|b$` or `^(a|b)$` -> ["a", "b"] if it's a plain literal alternation, else None."""
     v = pattern
-    if v.startswith("^"):
-        v = v[1:]
-    if v.endswith("$"):
-        v = v[:-1]
+    v = v.removeprefix("^")
+    v = v.removesuffix("$")
     if v.startswith("(") and v.endswith(")"):
         v = v[1:-1]
     parts = v.split("|")
@@ -391,7 +389,7 @@ def parse_time_param(raw):
         pass
     from datetime import datetime
 
-    return datetime.fromisoformat(raw.replace("Z", "+00:00")).timestamp()
+    return datetime.fromisoformat(raw).timestamp()
 
 
 # ---------------------------------------------------------------------------
@@ -505,7 +503,8 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             status, payload = run_query(self.server.seed, query, eval_time)
-        except Exception as exc:  # keep the fake server alive on unexpected input
+        except Exception as exc:  # noqa
+            # keep the fake server alive on unexpected input
             status, payload = error(500, "internal", f"{type(exc).__name__}: {exc}")
         self._respond(status, payload)
 
