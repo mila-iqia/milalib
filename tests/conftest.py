@@ -48,7 +48,7 @@ def exporter_url():
             try:
                 urllib.request.urlopen(f"{url}/metrics", timeout=1).read()
                 break
-            except urllib.error.URLError, OSError:
+            except (urllib.error.URLError, OSError):
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(0.05)
@@ -88,7 +88,7 @@ def slurm_exporter_url():
             try:
                 urllib.request.urlopen(f"{url}/metrics", timeout=1).read()
                 break
-            except urllib.error.URLError, OSError:
+            except (urllib.error.URLError, OSError):
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(0.05)
@@ -127,7 +127,7 @@ def prometheus_url():
             try:
                 urllib.request.urlopen(f"{url}/api/v1/query?query=up", timeout=1).read()
                 break
-            except urllib.error.URLError, OSError:
+            except (urllib.error.URLError, OSError):
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(0.05)
