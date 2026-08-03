@@ -62,7 +62,7 @@ async def gpumap_from_dcgmi(runner=Runner()):
     return idmap
 
 
-async def gpumap_from_dcgmi_exporter(runner=Runner()):
+async def gpumap_from_dcgm_exporter(runner=Runner()):
     """Map each physical DCGM GPU ID to its device UUID, or None if unavailable.
 
     dcgm-exporter labels every per-GPU series it exposes on ``/metrics`` with
@@ -73,7 +73,7 @@ async def gpumap_from_dcgmi_exporter(runner=Runner()):
     Like dcgmi itself, the exporter talks to nv-hostengine directly and so
     reports every GPU on the host, not just the ones allocated to us.
     """
-    response = await runner.get("dcgmi_exporter", "/metrics")
+    response = await runner.get("dcgm_exporter", "/metrics")
     if response is None:
         return None
     idmap = {}
@@ -116,7 +116,7 @@ async def real_gpu_mapping(runner=Runner()) -> dict[int, int]:
         return {}
     theirs = await gpumap_from_dcgmi(runner)
     if theirs is None:
-        theirs = await gpumap_from_dcgmi_exporter(runner)
+        theirs = await gpumap_from_dcgm_exporter(runner)
     if not theirs:
         return {}
     physical = {uuid: gpu_id for gpu_id, uuid in theirs.items()}

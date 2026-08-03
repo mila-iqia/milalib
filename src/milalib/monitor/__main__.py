@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> None:
         return
 
     runner = Runner(
-        urlmap={"dcgmi_exporter": args.exporter_url, "prometheus": args.prometheus_url}
+        urlmap={"dcgm_exporter": args.exporter_url, "prometheus": args.prometheus_url}
     )
     request = MetricRequest(
         runner=runner,

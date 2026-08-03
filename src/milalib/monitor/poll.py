@@ -376,7 +376,7 @@ async def poll_from_dcgm_exporter(request: MetricRequest) -> list[MetricValue] |
         return None
     physical_to_local = {physical: local for local, physical in mapping.items()}
 
-    response = await runner.get("dcgmi_exporter", "/metrics")
+    response = await runner.get("dcgm_exporter", "/metrics")
     if response is None:
         return None
 

@@ -2,7 +2,7 @@ import re
 
 from milalib.monitor.identify import (
     gpumap_from_dcgmi,
-    gpumap_from_dcgmi_exporter,
+    gpumap_from_dcgm_exporter,
     gpumap_from_nvidia_smi,
     real_gpu_mapping,
 )
@@ -65,31 +65,31 @@ async def test_gpumap_from_dcgmi_nogpus():
     assert await gpumap_from_dcgmi(make_runner(ngpus=0)) is None
 
 
-async def test_gpumap_from_dcgmi_exporter(exporter_url):
-    gpumap = await gpumap_from_dcgmi_exporter(make_runner(exporter_url=exporter_url))
+async def test_gpumap_from_dcgm_exporter(exporter_url):
+    gpumap = await gpumap_from_dcgm_exporter(make_runner(exporter_url=exporter_url))
     check_gpumap(gpumap, range(8))
 
 
-async def test_gpumap_from_dcgmi_exporter_ignores_restrictions(exporter_url):
+async def test_gpumap_from_dcgm_exporter_ignores_restrictions(exporter_url):
     # Like dcgmi, the exporter reports all 8 physical GPUs, not just our 3
     runner = make_runner(exporter_url=exporter_url, mapping=[5, 0, 3])
-    check_gpumap(await gpumap_from_dcgmi_exporter(runner), range(8))
+    check_gpumap(await gpumap_from_dcgm_exporter(runner), range(8))
 
 
-async def test_gpumap_from_dcgmi_exporter_unconfigured():
+async def test_gpumap_from_dcgm_exporter_unconfigured():
     # No exporter in the urlmap at all
-    assert await gpumap_from_dcgmi_exporter(make_runner()) is None
+    assert await gpumap_from_dcgm_exporter(make_runner()) is None
 
 
-async def test_gpumap_from_dcgmi_exporter_unreachable():
+async def test_gpumap_from_dcgm_exporter_unreachable():
     runner = make_runner(exporter_url=f"http://127.0.0.1:{free_port()}")
-    assert await gpumap_from_dcgmi_exporter(runner) is None
+    assert await gpumap_from_dcgm_exporter(runner) is None
 
 
-async def test_gpumap_from_dcgmi_exporter_agrees_with_dcgmi(exporter_url):
+async def test_gpumap_from_dcgm_exporter_agrees_with_dcgmi(exporter_url):
     # Both report physical DCGM ids, so the two maps must be identical
     runner = make_runner(exporter_url=exporter_url)
-    assert await gpumap_from_dcgmi_exporter(runner) == await gpumap_from_dcgmi(runner)
+    assert await gpumap_from_dcgm_exporter(runner) == await gpumap_from_dcgmi(runner)
 
 
 async def test_gpumaps_agree_on_uuids():

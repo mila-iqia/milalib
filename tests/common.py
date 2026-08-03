@@ -37,7 +37,7 @@ def make_runner(
             "dcgmi": dcgmi_exists and "python -m tests.sim.dcgmi_dmon_sim",
         },
         urlmap={
-            "dcgmi_exporter": exporter_url,
+            "dcgm_exporter": exporter_url,
             "prometheus": prometheus_url,
         },
         env=env,

@@ -17,7 +17,7 @@ class Runner:
 
     async def exec(self, cmd, *args, env=None, **kwargs):
         env = {**self.env, **(env or {}), **os.environ}
-        cmd = self.simulators.get(cmd, None) or cmd
+        cmd = self.simulators.get(cmd, cmd) or "__no_command"
         return await asyncio.create_subprocess_exec(*cmd.split(), *args, env=env, **kwargs)
 
     async def get(self, name, path, headers=None, **query_params):
