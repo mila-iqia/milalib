@@ -57,4 +57,4 @@ class PlaceDirectory:
         raise Exception("No defined Place corresponds to here")  # noqa
 
 
-directory = deserialize(PlaceDirectory, Path(__file__).parent / "directory.yaml")
+directory = deserialize(PlaceDirectory, Path(__file__).parent / "directory.json")

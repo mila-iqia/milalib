@@ -1,0 +1,16 @@
+{
+  "places": {
+    "mila":{
+      "remote": "mila",
+      "host": ".*\\.server\\.mila\\.quebec",
+      "runner_defaults":{
+        "urlmap": {
+          "prometheus": "http://prometheus01.server.mila.quebec:9090"
+        }
+      }
+    },
+    "other": {
+      "host": ".*"
+    }
+  }
+}
