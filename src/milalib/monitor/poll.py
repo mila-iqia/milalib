@@ -1,5 +1,6 @@
 import asyncio
 import os
+import re
 import time
 from dataclasses import dataclass
 
@@ -8,6 +9,12 @@ from prometheus_client.parser import text_string_to_metric_families
 
 from ..utils import Runner
 from .identify import real_gpu_mapping
+
+# Device names are node-dependent (how many GPUs/CPUs there are isn't known
+# without actually polling), so devices are only validated by shape/kind, not
+# by instance -- "gpu999" is accepted even on a 2-GPU node, but "gpuz" is not.
+DEVICE_KINDS = ("system", "cpu<N>", "gpu<N>")
+_DEVICE_KIND_RE = re.compile(r"^(system|cpu\d+|gpu\d+)$")
 
 
 @dataclass(kw_only=True)
@@ -21,8 +28,21 @@ class MetricRequest:
     # The set of devices we want metrics for, or True for all of them
     devices: bool | set[str] = True
 
+    # A frozen timestamp to return, or 0 to use the current time
+    frozen_time: int = 0
+
+    def __post_init__(self):
+        if self.metrics is not True:
+            unknown = set(self.metrics) - known_metric_names()
+            if unknown:
+                raise ValueError(f"Unknown metric(s): {', '.join(sorted(unknown))}")
+        if self.devices is not True:
+            unknown = {d for d in self.devices if not _DEVICE_KIND_RE.match(d)}
+            if unknown:
+                raise ValueError(f"Unknown device(s): {', '.join(sorted(unknown))}")
+
     def timestamp(self):
-        return time.time()
+        return self.frozen_time or time.time()
 
     def wants(self, *, metric: str | None = None, device: str | None = None) -> bool:
         if metric is not None and not (self.metrics is True or metric in self.metrics):
@@ -258,6 +278,11 @@ _SYSTEM_METRIC_DESCRIPTIONS = [
 ]
 
 
+def known_metric_names() -> set[str]:
+    """All metric names any poller in this module can ever produce."""
+    return {f.name for f in _GPU_FIELDS} | {d.name for d in _SYSTEM_METRIC_DESCRIPTIONS}
+
+
 async def metric_descriptions(request: MetricRequest) -> list[MetricDescription]:
     """Return the descriptions of the metrics available on this node."""
     return [
@@ -267,8 +292,12 @@ async def metric_descriptions(request: MetricRequest) -> list[MetricDescription]
     ] + [d for d in _SYSTEM_METRIC_DESCRIPTIONS if request.wants(metric=d.name)]
 
 
-async def poll_from_dcgmi(request: MetricRequest) -> list[MetricValue]:
-    """Poll GPU metrics using the `dcgmi` command."""
+async def poll_from_dcgmi(request: MetricRequest) -> list[MetricValue] | None:
+    """Poll GPU metrics using the `dcgmi` command.
+
+    Returns None if dcgmi (or the GPU mapping it relies on) isn't usable on this
+    node, so a caller falling back across sources knows to stop trying this one.
+    """
     runner = request.runner
     gpu_fields = [f for f in _DCGMI_FIELDS if request.wants(metric=f.name)]
     if not gpu_fields:
@@ -276,7 +305,7 @@ async def poll_from_dcgmi(request: MetricRequest) -> list[MetricValue]:
 
     mapping = await real_gpu_mapping(runner)
     if not mapping:
-        return []
+        return None
     physical_to_local = {physical: local for local, physical in mapping.items()}
     field_ids = ",".join(str(f.dcgmi_field_id) for f in gpu_fields)
     gpu_ids = ",".join(str(physical) for physical in mapping.values())
@@ -296,7 +325,7 @@ async def poll_from_dcgmi(request: MetricRequest) -> list[MetricValue]:
         )
         stdout, _ = await proc.communicate()
     except FileNotFoundError:
-        return []
+        return None
 
     now = request.timestamp()
     values = []
@@ -328,17 +357,28 @@ async def poll_from_dcgmi(request: MetricRequest) -> list[MetricValue]:
     return values
 
 
-async def poll_from_dcgm_exporter(request: MetricRequest) -> list[MetricValue]:
-    """Poll GPU metrics by poking the dcgm exporter."""
+async def poll_from_dcgm_exporter(request: MetricRequest) -> list[MetricValue] | None:
+    """Poll GPU metrics by poking the dcgm exporter.
+
+    Returns None if the exporter (or the GPU mapping it relies on) isn't usable
+    on this node, so a caller falling back across sources knows to stop trying
+    this one.
+    """
     runner = request.runner
+    exporter_fields = [
+        f for f in _GPU_FIELDS if f.exporter_metric and request.wants(metric=f.name)
+    ]
+    if not exporter_fields:
+        return []
+
     mapping = await real_gpu_mapping(runner)
     if not mapping:
-        return []
+        return None
     physical_to_local = {physical: local for local, physical in mapping.items()}
 
     response = await runner.get("dcgmi_exporter", "/metrics")
     if response is None:
-        return []
+        return None
 
     now = request.timestamp()
     values = []
@@ -373,13 +413,14 @@ def _slurm_job_id(runner: Runner) -> str | None:
     return runner.env.get("SLURM_JOB_ID") or os.environ.get("SLURM_JOB_ID")
 
 
-async def poll_from_prometheus(request: MetricRequest) -> list[MetricValue]:
-    """Poll GPU metrics from prometheus."""
-    runner = request.runner
-    job_id = _slurm_job_id(runner)
-    if not job_id:
-        return []
+async def poll_from_prometheus(request: MetricRequest) -> list[MetricValue] | None:
+    """Poll GPU metrics from prometheus.
 
+    Returns None if there's no Slurm job to scope the query to, or prometheus
+    isn't reachable/configured, so a caller falling back across sources knows
+    to stop trying this one.
+    """
+    runner = request.runner
     wanted_fields = {
         prom_name: gpu_field
         for prom_name, gpu_field in _PROMETHEUS_METRIC_TO_FIELD.items()
@@ -388,15 +429,19 @@ async def poll_from_prometheus(request: MetricRequest) -> list[MetricValue]:
     if not wanted_fields:
         return []
 
+    job_id = _slurm_job_id(runner)
+    if not job_id:
+        return None
+
     names = "|".join(wanted_fields)
     query = f'{{__name__=~"{names}",slurmjobid="{job_id}"}}'
     response = await runner.get("prometheus", "/api/v1/query", query=query)
     if response is None:
-        return []
+        return None
 
     payload = response.json()
     if payload.get("status") != "success":
-        return []
+        return None
 
     values = []
     for series in payload["data"]["result"]:

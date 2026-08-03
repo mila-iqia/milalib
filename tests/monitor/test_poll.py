@@ -1,3 +1,5 @@
+import pytest
+
 from milalib.monitor.poll import (
     MetricDescription,
     MetricRequest,
@@ -38,6 +40,22 @@ def check_gpu_values(values, expected_devices):
         assert v.value >= 0
 
 
+def test_metric_request_rejects_unknown_metric():
+    with pytest.raises(ValueError):
+        make_request(metrics={"gpu_util", "not_a_real_metric"})
+
+
+def test_metric_request_rejects_unknown_device():
+    with pytest.raises(ValueError):
+        make_request(devices={"gpu0", "not_a_device"})
+
+
+def test_metric_request_accepts_any_gpu_or_cpu_index():
+    # Device validation is by shape only -- indices aren't checked against
+    # actual hardware since that isn't known without polling.
+    make_request(devices={"gpu999", "cpu42", "system"})
+
+
 async def test_metric_descriptions():
     descriptions = await metric_descriptions(make_request())
     assert descriptions
@@ -73,17 +91,24 @@ async def test_poll_from_dcgmi_restricted():
 
 
 async def test_poll_from_dcgmi_no_gpu():
+    # No GPUs mapped -- dcgmi isn't usable for this request, not just "empty"
     request = make_request(ngpus=0)
-    assert await poll_from_dcgmi(request) == []
+    assert await poll_from_dcgmi(request) is None
 
 
 async def test_poll_from_dcgmi_missing():
     request = make_request(dcgmi_exists=False)
-    assert await poll_from_dcgmi(request) == []
+    assert await poll_from_dcgmi(request) is None
 
 
 async def test_poll_from_dcgmi_no_nvidia_smi():
     request = make_request(nvidia_exists=False)
+    assert await poll_from_dcgmi(request) is None
+
+
+async def test_poll_from_dcgmi_no_metrics_wanted():
+    # Nothing requested is a valid, empty result -- not "unavailable"
+    request = make_request(ngpus=4, metrics={"ram_util"})
     assert await poll_from_dcgmi(request) == []
 
 
@@ -130,16 +155,21 @@ async def test_poll_from_dcgm_exporter_restricted(exporter_url):
 
 async def test_poll_from_dcgm_exporter_unconfigured():
     # No exporter registered in the urlmap
-    assert await poll_from_dcgm_exporter(make_request()) == []
+    assert await poll_from_dcgm_exporter(make_request()) is None
 
 
 async def test_poll_from_dcgm_exporter_unreachable():
     request = make_request(exporter_url=f"http://127.0.0.1:{free_port()}")
-    assert await poll_from_dcgm_exporter(request) == []
+    assert await poll_from_dcgm_exporter(request) is None
 
 
 async def test_poll_from_dcgm_exporter_no_gpu(exporter_url):
     request = make_request(ngpus=0, exporter_url=exporter_url)
+    assert await poll_from_dcgm_exporter(request) is None
+
+
+async def test_poll_from_dcgm_exporter_no_metrics_wanted(exporter_url):
+    request = make_request(ngpus=2, exporter_url=exporter_url, metrics={"ram_util"})
     assert await poll_from_dcgm_exporter(request) == []
 
 
@@ -165,17 +195,24 @@ async def test_poll_from_prometheus(prometheus_url):
 
 async def test_poll_from_prometheus_no_job_id(prometheus_url):
     request = make_request(prometheus_url=prometheus_url)
-    assert await poll_from_prometheus(request) == []
+    assert await poll_from_prometheus(request) is None
 
 
 async def test_poll_from_prometheus_unconfigured():
     # No prometheus registered in the urlmap
     request = make_request(slurm_job_id="100001")
-    assert await poll_from_prometheus(request) == []
+    assert await poll_from_prometheus(request) is None
 
 
 async def test_poll_from_prometheus_unreachable():
     request = make_request(prometheus_url=f"http://127.0.0.1:{free_port()}", slurm_job_id="100001")
+    assert await poll_from_prometheus(request) is None
+
+
+async def test_poll_from_prometheus_no_metrics_wanted(prometheus_url):
+    request = make_request(
+        prometheus_url=prometheus_url, slurm_job_id="100001", metrics={"ram_util"}
+    )
     assert await poll_from_prometheus(request) == []
 
 

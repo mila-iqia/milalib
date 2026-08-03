@@ -11,6 +11,7 @@ dependencies = [
     "niquests>=3.21.0",
     "prometheus-client>=0.26.0",
     "psutil>=6.0.0",
+    "serieux>=0.3.14",
 ]
 
 [build-system]

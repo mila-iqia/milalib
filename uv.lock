@@ -180,6 +180,7 @@ dependencies = [
     { name = "niquests" },
     { name = "prometheus-client" },
     { name = "psutil" },
+    { name = "serieux" },
 ]
 
 [package.dev-dependencies]
@@ -195,6 +196,7 @@ requires-dist = [
     { name = "niquests", specifier = ">=3.21.0" },
     { name = "prometheus-client", specifier = ">=0.26.0" },
     { name = "psutil", specifier = ">=6.0.0" },
+    { name = "serieux", specifier = ">=0.3.14" },
 ]
 
 [package.metadata.requires-dev]
@@ -217,6 +219,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/03/1c/836ad34fb18fac781722019100e2bffd81eb9a0011d7a91c434a7094460d/niquests-3.21.0.tar.gz", hash = "sha256:5b7d10a05f4c7ed08cede0af74f492ae7a8a5a71291833d029e23365fc3ea80a", size = 1070211, upload-time = "2026-07-29T10:26:24.993Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/23/9b/c08403f905f9aaffc74b483fbb0ad4cc372d1da22cccb4ca771a3e65a185/niquests-3.21.0-py3-none-any.whl", hash = "sha256:dbea441b9e9d5d755e02caa2b57b94cdb97b23d754ead21b80a4ac18ef66805f", size = 230382, upload-time = "2026-07-29T10:26:23.194Z" },
+]
+
+[[package]]
+name = "ovld"
+version = "0.5.17"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c3/ad/709762f04332d2f3caed5e2c3823d24ea77bb8d417ca66bb24824aecb5fc/ovld-0.5.17.tar.gz", hash = "sha256:f95c17d1ec12ceaac129193e15dec9e67116e3fff88664d9890c1a0f6ccb87e6", size = 105487, upload-time = "2026-05-14T21:25:27.071Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/98/72/d3849c7138722fe1f798fc7a397d1eae857e755794cec2978e12ee18a7be/ovld-0.5.17-py3-none-any.whl", hash = "sha256:3ea036c67782578f0bbb6a8c9520a3cef4eed39fe2b0a534083a3c90118d2b7a", size = 40210, upload-time = "2026-05-14T21:25:25.864Z" },
 ]
 
 [[package]]
@@ -411,6 +422,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/75/a5/aeef82a0edae7003d42c0587dfbceae4ff0ce375f8c2c13398a4aa4a29f3/qh3-1.9.4-cp37-abi3-win32.whl", hash = "sha256:952abe1be90c0114993886792a8a5ec2211f8391df41227f5b7a5a02ff71bc26", size = 1868838, upload-time = "2026-07-13T06:34:28.944Z" },
     { url = "https://files.pythonhosted.org/packages/05/48/77f3055a3790a515fc59b37cdf1f23c374f8a235c6fa1b110153b78668e4/qh3-1.9.4-cp37-abi3-win_amd64.whl", hash = "sha256:5543cb40a48d401f3fa4ec89398e3a213634f195716a9d06d70417c05edbbb32", size = 2130155, upload-time = "2026-07-13T06:34:30.526Z" },
     { url = "https://files.pythonhosted.org/packages/d3/bc/aec1f86da0d093a319f43d88b005b4b71efa94e8f675c2c9764098c2abb2/qh3-1.9.4-cp37-abi3-win_arm64.whl", hash = "sha256:d0bd73b3e73f4f80d2430d410b532222ecf57e9d4fe8600b7683c775cbff9479", size = 1980028, upload-time = "2026-07-13T06:34:32.376Z" },
+]
+
+[[package]]
+name = "serieux"
+version = "0.3.14"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "ovld" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a5/0a/e3a4644bee274ac81b3bf78232701acf289902eec6a55e87fe8ef2ea78c5/serieux-0.3.14.tar.gz", hash = "sha256:9dad5e96f8df45a2118ac1a0689421461eb3d44df16a081419affc637937addf", size = 191690, upload-time = "2026-06-30T03:37:08.99Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/55/33/defe7ca43b0aae80e959063b04d564723b7b1b8f3f631adb29ede5a6bb8f/serieux-0.3.14-py3-none-any.whl", hash = "sha256:b2af7519706488a7444761c5cc190841546afe5035b2729f41d1928126a21c5f", size = 56561, upload-time = "2026-06-30T03:37:07.655Z" },
 ]
 
 [[package]]
