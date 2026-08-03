@@ -4,7 +4,7 @@ import pytest
 from serieux import serialize
 
 import milalib.monitor.cli as cli_module
-from milalib.monitor.cli import Monitor, _list_metrics, _stream
+from milalib.monitor.cli import Monitor, _list_metrics, _sample, _stream
 from milalib.monitor.poll import MetricRequest, MetricValue, known_metric_names
 
 from ..common import make_runner
@@ -86,6 +86,35 @@ async def test_run_prints_one_json_line_per_metric(capsys):
     )
 
 
+async def test_sample_prints_exactly_one_poll_cycle(capsys):
+    request = MetricRequest(runner=make_runner(ngpus=2), metrics={"gpu_util", "ram_util"})
+    await _sample(request)
+
+    values = [json.loads(line) for line in capsys.readouterr().out.strip().splitlines()]
+    # One cycle only: each device is polled once, and nothing repeats.
+    assert [(v["device"], v["name"]) for v in values] == [
+        ("system", "ram_util"),
+        ("gpu0", "gpu_util"),
+        ("gpu1", "gpu_util"),
+    ]
+
+
+def test_sample_runs_a_single_cycle_and_returns(capsys):
+    # Through Monitor.run(), which would otherwise stream forever.
+    Monitor(sample=True, metrics=["ram_util"], devices=["system"]).run()
+
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0])["name"] == "ram_util"
+
+
+def test_args_sample_flag():
+    from serieux import CommandLineArguments, deserialize
+
+    assert deserialize(Monitor, CommandLineArguments(["--sample"])).sample is True
+    assert deserialize(Monitor, CommandLineArguments([])).sample is False
+
+
 def test_args_parse_metrics_and_devices():
     from serieux import CommandLineArguments, deserialize
 
@@ -120,13 +149,14 @@ def test_args_parse_metrics_and_devices():
     assert args.slurm_exporter_url == "http://localhost:9200"
     assert args.prometheus_url == "http://localhost:9090"
     assert args.list is False
+    assert args.sample is False
 
 
 def test_args_defaults():
     from serieux import CommandLineArguments, deserialize
 
     args = deserialize(Monitor, CommandLineArguments([]))
-    assert args.interval == 0.1
+    assert args.interval == 5
     assert args.metrics == []
     assert args.devices == []
     assert args.exporter_url is None

@@ -53,6 +53,20 @@ def restrict_to_source(runner: Runner, source: str) -> Runner:
 async def stream_metrics(request: MetricRequest, interval=0.1) -> AsyncIterable[MetricValue]:
     """Yield MetricValues for `request` forever, one poll cycle every `interval` seconds.
 
+    This is stream_metric_batches flattened; see it for how the sources are
+    chosen. Consumers that want to group a whole cycle together (to log it as a
+    single step, say) should use that one instead.
+    """
+    async for batch in stream_metric_batches(request, interval=interval):
+        for value in batch:
+            yield value
+
+
+async def stream_metric_batches(
+    request: MetricRequest, interval=0.1
+) -> AsyncIterable[list[MetricValue]]:
+    """Yield one list of MetricValues per poll cycle, every `interval` seconds.
+
     GPU metrics are tried via dcgmi, falling back to the dcgm exporter, then
     slurm-job-exporter, then prometheus. Whichever source returns None (not
     usable on this node) is dropped from the rotation for good, so once one
@@ -67,20 +81,19 @@ async def stream_metrics(request: MetricRequest, interval=0.1) -> AsyncIterable[
     """
     candidates = list(_GPU_POLLERS)
     while True:
-        for value in await poll_system(request):
-            yield value
+        values = list(await poll_system(request))
 
         job_values = await poll_from_slurm_exporter_jobs(request)
         if job_values is not None:
-            for value in job_values:
-                yield value
+            values.extend(job_values)
 
         while candidates:
             gpu_values = await candidates[0](request)
             if gpu_values is not None:
-                for value in gpu_values:
-                    yield value
+                values.extend(gpu_values)
                 break
             candidates.pop(0)
+
+        yield values
 
         await asyncio.sleep(interval)

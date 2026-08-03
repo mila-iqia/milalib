@@ -7,7 +7,7 @@ from milalib.monitor.poll import (
     poll_from_prometheus,
     poll_from_slurm_exporter,
 )
-from milalib.monitor.stream import restrict_to_source, stream_metrics
+from milalib.monitor.stream import restrict_to_source, stream_metric_batches, stream_metrics
 
 from ..common import SLURM_EXPORTER_CPU_RANGE, make_runner
 
@@ -115,6 +115,28 @@ async def test_stream_metrics_includes_slurm_exporter_jobs(slurm_exporter_url):
     names = {v.name for v in values}
     assert "job_mem_usage" in names
     assert "cpu_core_usage" in names
+
+
+async def test_stream_metric_batches_groups_a_whole_cycle():
+    request = MetricRequest(runner=make_runner(ngpus=2), metrics={"gpu_util", "ram_util"})
+    batches = await collect(stream_metric_batches(request, interval=0.01), 2)
+    for batch in batches:
+        # One cycle: every gpu of the node plus the system metric, exactly once each.
+        assert [(v.device, v.name) for v in batch] == [
+            ("system", "ram_util"),
+            ("gpu0", "gpu_util"),
+            ("gpu1", "gpu_util"),
+        ]
+
+
+async def test_stream_metrics_is_stream_metric_batches_flattened():
+    def request():
+        return MetricRequest(runner=make_runner(ngpus=2), metrics={"gpu_util", "ram_util"})
+
+    batches = await collect(stream_metric_batches(request(), interval=0.01), 2)
+    values = await collect(stream_metrics(request(), interval=0.01), sum(map(len, batches)))
+    flat = [v for batch in batches for v in batch]
+    assert [(v.device, v.name) for v in values] == [(v.device, v.name) for v in flat]
 
 
 def test_restrict_to_source_rejects_unknown_source():

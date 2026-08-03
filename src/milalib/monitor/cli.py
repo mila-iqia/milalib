@@ -1,13 +1,14 @@
 import asyncio
 import json
 import sys
+from contextlib import aclosing
 from dataclasses import dataclass, field
 
 from serieux import CommandLineArguments, deserialize, serialize
 
 from ..utils import Runner
 from .poll import MetricRequest, MetricValue, metric_descriptions
-from .stream import restrict_to_source, stream_metrics
+from .stream import restrict_to_source, stream_metric_batches, stream_metrics
 
 # Device names are node-dependent (how many GPUs/CPUs there are isn't known
 # without actually polling), so devices are only validated by shape/kind, not
@@ -37,6 +38,20 @@ class Monitor:
     # [action: append]
     devices: list[str] = field(default_factory=list)
 
+    # Poll the metrics a single time, then exit, instead of streaming them
+    # forever every --interval seconds
+    # [alias: -s]
+    sample: bool = False
+
+    # List all known metric and device names, then exit
+    # [alias: -l]
+    list: bool = False
+
+    # Force GPU metrics to come from this source only (dcgmi, dcgm_exporter,
+    # slurm_exporter, or prometheus) instead of trying them in order and
+    # falling back
+    source: str | None = None
+
     # Base URL of a dcgm-exporter /metrics endpoint, used as a fallback if dcgmi
     # itself is not usable on this node
     exporter_url: str | None = None
@@ -49,16 +64,6 @@ class Monitor:
     # Base URL of a prometheus server, used as a fallback if none of dcgmi, the
     # dcgm exporter, or slurm-job-exporter are usable on this node
     prometheus_url: str | None = None
-
-    # Force GPU metrics to come from this source only (dcgmi, dcgm_exporter,
-    # slurm_exporter, or prometheus) instead of trying them in order and
-    # falling back
-    # [alias: -s]
-    source: str | None = None
-
-    # List all known metric and device names, then exit
-    # [alias: -l]
-    list: bool = False
 
     def build_runner(self) -> Runner:
         runner = Runner(
@@ -83,14 +88,25 @@ class Monitor:
             devices=set(self.devices) if self.devices else True,
         )
         try:
-            asyncio.run(_stream(request, self.interval))
+            asyncio.run(_sample(request) if self.sample else _stream(request, self.interval))
         except KeyboardInterrupt:
             return
 
 
+def _emit(value: MetricValue) -> None:
+    print(json.dumps(serialize(MetricValue, value)), flush=True)
+
+
 async def _stream(request: MetricRequest, interval: float) -> None:
     async for value in stream_metrics(request, interval=interval):
-        print(json.dumps(serialize(MetricValue, value)), flush=True)
+        _emit(value)
+
+
+async def _sample(request: MetricRequest) -> None:
+    """Print the metrics of a single poll cycle, then return."""
+    async with aclosing(stream_metric_batches(request)) as batches:
+        for value in await anext(batches):
+            _emit(value)
 
 
 async def _list_metrics() -> None:
