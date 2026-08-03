@@ -176,7 +176,7 @@ class WandbMonitor:
 def monitor(
     *,
     interval: float = 5,
-    metrics: list[str] | bool | None = True,
+    metrics: list[str] | bool | None = None,
     devices: list[str] | None = None,
     prefix: str = DEFAULT_PREFIX,
     runner: Runner | None = None,
