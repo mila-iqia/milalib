@@ -21,7 +21,16 @@ def make_runner(
     prometheus_url=None,
     ngpus=int(MILASIM_NGPUS),
     mapping=[],
+    slurm_job_id=None,
 ):
+    env = {
+        "MILASIM_SEED": MILASIM_SEED,
+        "MILASIM_NGPUS": str(ngpus),
+        "MILASIM_GPU_MAPPING": ",".join(map(str, mapping)),
+        "CUDA_VISIBLE_DEVICES": "",
+    }
+    if slurm_job_id is not None:
+        env["SLURM_JOB_ID"] = slurm_job_id
     return Runner(
         simulators={
             "nvidia-smi": nvidia_exists and "python -m tests.sim.nvidia_smi_sim",
@@ -31,10 +40,5 @@ def make_runner(
             "dcgmi_exporter": exporter_url,
             "prometheus": prometheus_url,
         },
-        env={
-            "MILASIM_SEED": MILASIM_SEED,
-            "MILASIM_NGPUS": str(ngpus),
-            "MILASIM_GPU_MAPPING": ",".join(map(str, mapping)),
-            "CUDA_VISIBLE_DEVICES": "",
-        },
+        env=env,
     )

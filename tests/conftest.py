@@ -47,7 +47,46 @@ def exporter_url():
             try:
                 urllib.request.urlopen(f"{url}/metrics", timeout=1).read()
                 break
-            except (urllib.error.URLError, OSError):
+            except urllib.error.URLError, OSError:
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(0.05)
+        yield url
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+@pytest.fixture(scope="session")
+def prometheus_url():
+    """Run tests/sim/prometheus_sim.py and yield the base URL it serves."""
+    port = free_port()
+    url = f"http://127.0.0.1:{port}"
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "tests.sim.prometheus_sim",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--seed",
+            MILASIM_SEED,
+        ],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while True:
+            if proc.poll() is not None:
+                raise RuntimeError(f"prometheus_sim exited with code {proc.returncode}")
+            try:
+                urllib.request.urlopen(f"{url}/api/v1/query?query=up", timeout=1).read()
+                break
+            except urllib.error.URLError, OSError:
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(0.05)
