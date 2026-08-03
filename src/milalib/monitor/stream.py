@@ -1,6 +1,8 @@
 import asyncio
+from dataclasses import replace
 from typing import AsyncIterable
 
+from ..utils import Runner
 from .poll import (
     MetricRequest,
     MetricValue,
@@ -10,7 +12,33 @@ from .poll import (
     poll_system,
 )
 
+GPU_SOURCE_NAMES = ("dcgmi", "dcgm_exporter", "prometheus")
 _GPU_POLLERS = [poll_from_dcgmi, poll_from_dcgm_exporter, poll_from_prometheus]
+
+
+def restrict_to_source(runner: Runner, source: str) -> Runner:
+    """Return a copy of `runner` tweaked so only `source` can supply GPU metrics.
+
+    dcgmi is disabled by forcing its command to be unusable (regardless of
+    whether a real one is on PATH), and dcgm_exporter/prometheus are disabled
+    by clearing their urlmap entries -- either way the corresponding poller
+    returns None and stream_metrics drops it from the rotation for good,
+    leaving only `source` as a candidate.
+    """
+    if source not in GPU_SOURCE_NAMES:
+        raise ValueError(
+            f"Unknown source {source!r}; must be one of {', '.join(GPU_SOURCE_NAMES)}"
+        )
+
+    simulators = dict(runner.simulators)
+    urlmap = dict(runner.urlmap)
+    if source != "dcgmi":
+        simulators["dcgmi"] = None
+    if source != "dcgm_exporter":
+        urlmap["dcgm_exporter"] = None
+    if source != "prometheus":
+        urlmap["prometheus"] = None
+    return replace(runner, simulators=simulators, urlmap=urlmap)
 
 
 async def stream_metrics(request: MetricRequest, interval=0.1) -> AsyncIterable[MetricValue]:

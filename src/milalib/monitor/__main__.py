@@ -7,7 +7,7 @@ from serieux import CommandLineArguments, deserialize, serialize
 
 from ..utils import Runner
 from .poll import DEVICE_KINDS, MetricRequest, MetricValue, metric_descriptions
-from .stream import stream_metrics
+from .stream import restrict_to_source, stream_metrics
 
 
 @dataclass
@@ -33,6 +33,11 @@ class Args:
     # Base URL of a prometheus server, used as a fallback if neither dcgmi nor
     # the dcgm exporter are usable on this node
     prometheus_url: str | None = None
+
+    # Force GPU metrics to come from this source only (dcgmi, dcgm_exporter, or
+    # prometheus) instead of trying them in order and falling back
+    # [alias: -s]
+    source: str | None = None
 
     # List all known metric and device names, then exit
     # [alias: -l]
@@ -61,15 +66,20 @@ async def _list_metrics() -> None:
         print(f"  {_bold(kind)}")
 
 
+def _build_runner(args: Args) -> Runner:
+    runner = Runner(urlmap={"dcgm_exporter": args.exporter_url, "prometheus": args.prometheus_url})
+    if args.source is not None:
+        runner = restrict_to_source(runner, args.source)
+    return runner
+
+
 def main(argv: list[str] | None = None) -> None:
     args = deserialize(Args, CommandLineArguments(sys.argv[1:] if argv is None else argv))
     if args.list:
         asyncio.run(_list_metrics())
         return
 
-    runner = Runner(
-        urlmap={"dcgm_exporter": args.exporter_url, "prometheus": args.prometheus_url}
-    )
+    runner = _build_runner(args)
     request = MetricRequest(
         runner=runner,
         metrics=set(args.metrics) if args.metrics else True,

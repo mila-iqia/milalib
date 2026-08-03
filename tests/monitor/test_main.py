@@ -1,9 +1,10 @@
 import json
 
+import pytest
 from serieux import serialize
 
 import milalib.monitor.__main__ as main_module
-from milalib.monitor.__main__ import Args, _list_metrics, _run
+from milalib.monitor.__main__ import Args, _build_runner, _list_metrics, _run
 from milalib.monitor.poll import MetricRequest, MetricValue, known_metric_names
 
 from ..common import make_runner
@@ -135,3 +136,30 @@ def test_args_list_metrics_flag():
 
     args = deserialize(Args, CommandLineArguments(["-l"]))
     assert args.list is True
+
+
+def test_args_source_flag():
+    from serieux import CommandLineArguments, deserialize
+
+    args = deserialize(Args, CommandLineArguments(["--source", "prometheus"]))
+    assert args.source == "prometheus"
+    assert deserialize(Args, CommandLineArguments([])).source is None
+
+
+def test_build_runner_no_source_leaves_everything_enabled():
+    args = Args(exporter_url="http://x", prometheus_url="http://y")
+    runner = _build_runner(args)
+    assert runner.simulators == {}
+    assert runner.urlmap == {"dcgm_exporter": "http://x", "prometheus": "http://y"}
+
+
+def test_build_runner_source_prometheus_disables_the_others():
+    args = Args(exporter_url="http://x", prometheus_url="http://y", source="prometheus")
+    runner = _build_runner(args)
+    assert runner.simulators == {"dcgmi": None}
+    assert runner.urlmap == {"dcgm_exporter": None, "prometheus": "http://y"}
+
+
+def test_build_runner_rejects_unknown_source():
+    with pytest.raises(ValueError):
+        _build_runner(Args(source="bogus"))

@@ -1,8 +1,8 @@
 import re
 
 from milalib.monitor.identify import (
-    gpumap_from_dcgmi,
     gpumap_from_dcgm_exporter,
+    gpumap_from_dcgmi,
     gpumap_from_nvidia_smi,
     real_gpu_mapping,
 )
