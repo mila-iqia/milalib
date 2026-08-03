@@ -8,10 +8,12 @@ from milalib.monitor.poll import (
     poll_from_dcgm_exporter,
     poll_from_dcgmi,
     poll_from_prometheus,
+    poll_from_slurm_exporter,
+    poll_from_slurm_exporter_jobs,
     poll_system,
 )
 
-from ..common import free_port, make_runner
+from ..common import SLURM_EXPORTER_CPU_RANGE, free_port, make_runner
 
 GPU_ONLY_FIELDS = {
     "gpu_temp",
@@ -62,6 +64,7 @@ async def test_metric_descriptions():
     assert all(isinstance(d, MetricDescription) for d in descriptions)
     names = {d.name for d in descriptions}
     assert {"gpu_util", "mem_util", "power", "cpu_util", "ram_util"} <= names
+    assert {"job_mem_usage", "job_process_count", "job_threads_running", "cpu_core_usage"} <= names
 
 
 async def test_metric_descriptions_filtered():
@@ -251,3 +254,246 @@ async def test_poll_system_devices_filter():
     values = await poll_system(request)
     assert values
     assert {v.device for v in values} == {"system"}
+
+
+async def test_poll_system_uses_cpu_mapping_when_present():
+    # Under a Slurm job, cpu_util must be restricted to (and relabeled by
+    # local index for) only the cores real_cpu_mapping says are ours.
+    request = make_request(metrics={"cpu_util"}, slurm_job_id="424242", cpuset="0-1")
+    values = await poll_system(request)
+    assert {v.device for v in values} == {"cpu0", "cpu1"}
+
+
+async def test_poll_system_ignores_out_of_range_cpu_mapping():
+    request = make_request(metrics={"cpu_util"}, slurm_job_id="424242", cpuset="0,999999")
+    values = await poll_system(request)
+    assert {v.device for v in values} == {"cpu0"}
+
+
+async def test_poll_system_no_cpu_mapping_reports_every_cpu():
+    # No Slurm job -- nothing to restrict to, so every CPU psutil sees is
+    # reported, same as before real_cpu_mapping was wired in.
+    request = make_request(metrics={"cpu_util"})
+    values = await poll_system(request)
+    assert values
+
+
+async def test_poll_system_uses_cgroup_ram_when_present():
+    # Under a Slurm job, ram_util must be the job's own cgroup usage/limit
+    # ratio, not whole-node RAM.
+    request = make_request(
+        metrics={"ram_util"},
+        slurm_job_id="424242",
+        mem_current=str(2 * 2**30),
+        mem_max=str(8 * 2**30),
+    )
+    values = await poll_system(request)
+    assert len(values) == 1
+    assert values[0].device == "system"
+    assert values[0].value == pytest.approx(0.25)
+
+
+async def test_poll_system_ram_no_limit_falls_back_to_psutil():
+    # memory.max == "max" means the job has no memory limit -- there's no
+    # ratio to compute, so this falls back to whole-node RAM like no-job does.
+    request = make_request(
+        metrics={"ram_util"},
+        slurm_job_id="424242",
+        mem_current=str(2 * 2**30),
+        mem_max="max",
+    )
+    values = await poll_system(request)
+    assert len(values) == 1
+    assert 0 <= values[0].value <= 1
+
+
+async def test_poll_system_ram_no_cgroup_files_falls_back_to_psutil():
+    # $SLURM_JOB_ID is set, but nothing populated the cgroup files
+    request = make_request(metrics={"ram_util"}, slurm_job_id="424242")
+    values = await poll_system(request)
+    assert len(values) == 1
+    assert 0 <= values[0].value <= 1
+
+
+async def test_poll_system_ram_no_job_uses_psutil():
+    request = make_request(metrics={"ram_util"})
+    values = await poll_system(request)
+    assert len(values) == 1
+    assert 0 <= values[0].value <= 1
+
+
+async def test_poll_from_slurm_exporter(slurm_exporter_url):
+    # Under seed 90, job 100001 is a deterministic 2-GPU job. This poller is
+    # GPU-only -- job_mem_*/cpu_core_usage/etc are poll_from_slurm_exporter_jobs.
+    request = make_request(slurm_exporter_url=slurm_exporter_url, slurm_job_id="100001")
+    values = await poll_from_slurm_exporter(request)
+    assert values
+    assert all(isinstance(v, MetricValue) for v in values)
+
+    names = {v.name for v in values}
+    assert {"gpu_util", "power", "fb_used"} <= names
+    assert not {"job_mem_usage", "job_process_count", "cpu_core_usage"} & names
+
+    devices = {v.device for v in values}
+    assert devices == {"gpu0", "gpu1"}
+
+    for v in values:
+        if v.name in ("gpu_util", "mem_util", "sm_occupancy", "tensor_active", "fp32_active"):
+            assert 0 <= v.value <= 1
+        if v.name == "power":
+            assert v.unit == "W"
+
+
+async def test_poll_from_slurm_exporter_only_our_job(slurm_exporter_url):
+    # The sim always simulates both 100001 and 100002 -- rows for the other
+    # job must never leak into our request
+    request = make_request(slurm_exporter_url=slurm_exporter_url, slurm_job_id="100001")
+    values = await poll_from_slurm_exporter(request)
+    gpu_utils = [v for v in values if v.name == "gpu_util" and v.device == "gpu0"]
+    assert len(gpu_utils) == 1
+
+
+async def test_poll_from_slurm_exporter_directional_metrics(slurm_exporter_url):
+    request = make_request(
+        slurm_exporter_url=slurm_exporter_url,
+        slurm_job_id="100001",
+        metrics={"pcie_tx_bytes", "pcie_rx_bytes", "nvlink_tx_bytes", "nvlink_rx_bytes"},
+    )
+    values = await poll_from_slurm_exporter(request)
+    names_by_device = {}
+    for v in values:
+        names_by_device.setdefault(v.device, set()).add(v.name)
+    assert names_by_device == {
+        "gpu0": {"pcie_tx_bytes", "pcie_rx_bytes", "nvlink_tx_bytes", "nvlink_rx_bytes"},
+        "gpu1": {"pcie_tx_bytes", "pcie_rx_bytes", "nvlink_tx_bytes", "nvlink_rx_bytes"},
+    }
+
+
+async def test_poll_from_slurm_exporter_metrics_filter(slurm_exporter_url):
+    request = make_request(
+        slurm_exporter_url=slurm_exporter_url,
+        slurm_job_id="100001",
+        metrics={"gpu_util"},
+    )
+    values = await poll_from_slurm_exporter(request)
+    assert values
+    assert {v.name for v in values} == {"gpu_util"}
+
+
+async def test_poll_from_slurm_exporter_devices_filter(slurm_exporter_url):
+    request = make_request(
+        slurm_exporter_url=slurm_exporter_url,
+        slurm_job_id="100001",
+        devices={"gpu0"},
+    )
+    values = await poll_from_slurm_exporter(request)
+    assert values
+    assert {v.device for v in values} == {"gpu0"}
+
+
+async def test_poll_from_slurm_exporter_no_job_id(slurm_exporter_url):
+    request = make_request(slurm_exporter_url=slurm_exporter_url)
+    assert await poll_from_slurm_exporter(request) is None
+
+
+async def test_poll_from_slurm_exporter_unconfigured():
+    request = make_request(slurm_job_id="100001")
+    assert await poll_from_slurm_exporter(request) is None
+
+
+async def test_poll_from_slurm_exporter_unreachable():
+    request = make_request(
+        slurm_exporter_url=f"http://127.0.0.1:{free_port()}", slurm_job_id="100001"
+    )
+    assert await poll_from_slurm_exporter(request) is None
+
+
+async def test_poll_from_slurm_exporter_jobs(slurm_exporter_url):
+    request = make_request(
+        slurm_exporter_url=slurm_exporter_url,
+        slurm_job_id="100001",
+        cpuset=SLURM_EXPORTER_CPU_RANGE,
+    )
+    values = await poll_from_slurm_exporter_jobs(request)
+    assert values
+    assert all(isinstance(v, MetricValue) for v in values)
+
+    names = {v.name for v in values}
+    assert {"job_mem_usage", "job_process_count", "job_threads_running", "cpu_core_usage"} <= names
+    assert not {"gpu_util", "power", "fb_used"} & names
+
+    devices = {v.device for v in values}
+    assert devices == {"job", "cpu0", "cpu1", "cpu2", "cpu3"}
+
+    for v in values:
+        if v.name == "cpu_core_usage":
+            assert v.statistic == "total"
+            assert v.unit == "ns"
+
+
+async def test_poll_from_slurm_exporter_jobs_cpu_filtering(slurm_exporter_url):
+    # The sim reports cores 32-35 for every job; Runner.filemap says the same
+    # range is ours, so real_cpu_mapping must map them to cpu0..cpu3 with none
+    # left over or missing.
+    request = make_request(
+        slurm_exporter_url=slurm_exporter_url,
+        slurm_job_id="100001",
+        cpuset=SLURM_EXPORTER_CPU_RANGE,
+        metrics={"cpu_core_usage"},
+    )
+    values = await poll_from_slurm_exporter_jobs(request)
+    assert {v.device for v in values} == {"cpu0", "cpu1", "cpu2", "cpu3"}
+
+
+async def test_poll_from_slurm_exporter_jobs_no_cpu_mapping(slurm_exporter_url):
+    # No cgroup cpuset file available (cpuset=None) -- real_cpu_mapping is
+    # empty, so every core in slurm_job_core_usage_total is filtered out
+    request = make_request(
+        slurm_exporter_url=slurm_exporter_url,
+        slurm_job_id="100001",
+        metrics={"cpu_core_usage"},
+    )
+    values = await poll_from_slurm_exporter_jobs(request)
+    assert values == []
+
+
+async def test_poll_from_slurm_exporter_jobs_only_our_job(slurm_exporter_url):
+    request = make_request(
+        slurm_exporter_url=slurm_exporter_url,
+        slurm_job_id="100001",
+        cpuset=SLURM_EXPORTER_CPU_RANGE,
+    )
+    values = await poll_from_slurm_exporter_jobs(request)
+    job_process_counts = [v for v in values if v.name == "job_process_count"]
+    assert len(job_process_counts) == 1
+    assert job_process_counts[0].value == 3  # deterministic under seed 90
+
+
+async def test_poll_from_slurm_exporter_jobs_metrics_filter(slurm_exporter_url):
+    request = make_request(
+        slurm_exporter_url=slurm_exporter_url,
+        slurm_job_id="100001",
+        cpuset=SLURM_EXPORTER_CPU_RANGE,
+        metrics={"job_mem_usage"},
+    )
+    values = await poll_from_slurm_exporter_jobs(request)
+    assert values
+    assert {v.name for v in values} == {"job_mem_usage"}
+    assert {v.device for v in values} == {"job"}
+
+
+async def test_poll_from_slurm_exporter_jobs_no_job_id(slurm_exporter_url):
+    request = make_request(slurm_exporter_url=slurm_exporter_url)
+    assert await poll_from_slurm_exporter_jobs(request) is None
+
+
+async def test_poll_from_slurm_exporter_jobs_unconfigured():
+    request = make_request(slurm_job_id="100001")
+    assert await poll_from_slurm_exporter_jobs(request) is None
+
+
+async def test_poll_from_slurm_exporter_jobs_unreachable():
+    request = make_request(
+        slurm_exporter_url=f"http://127.0.0.1:{free_port()}", slurm_job_id="100001"
+    )
+    assert await poll_from_slurm_exporter_jobs(request) is None

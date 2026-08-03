@@ -106,6 +106,8 @@ def test_args_parse_metrics_and_devices():
                 "gpu1",
                 "--exporter-url",
                 "http://localhost:9400",
+                "--slurm-exporter-url",
+                "http://localhost:9200",
                 "--prometheus-url",
                 "http://localhost:9090",
             ]
@@ -115,6 +117,7 @@ def test_args_parse_metrics_and_devices():
     assert args.metrics == ["gpu_util", "cpu_util"]
     assert args.devices == ["gpu0", "gpu1"]
     assert args.exporter_url == "http://localhost:9400"
+    assert args.slurm_exporter_url == "http://localhost:9200"
     assert args.prometheus_url == "http://localhost:9090"
     assert args.list is False
 
@@ -127,6 +130,7 @@ def test_args_defaults():
     assert args.metrics == []
     assert args.devices == []
     assert args.exporter_url is None
+    assert args.slurm_exporter_url is None
     assert args.prometheus_url is None
     assert args.list is False
 
@@ -147,17 +151,30 @@ def test_args_source_flag():
 
 
 def test_build_runner_no_source_leaves_everything_enabled():
-    args = Args(exporter_url="http://x", prometheus_url="http://y")
+    args = Args(exporter_url="http://x", slurm_exporter_url="http://z", prometheus_url="http://y")
     runner = _build_runner(args)
     assert runner.simulators == {}
-    assert runner.urlmap == {"dcgm_exporter": "http://x", "prometheus": "http://y"}
+    assert runner.urlmap == {
+        "dcgm_exporter": "http://x",
+        "slurm_exporter": "http://z",
+        "prometheus": "http://y",
+    }
 
 
 def test_build_runner_source_prometheus_disables_the_others():
-    args = Args(exporter_url="http://x", prometheus_url="http://y", source="prometheus")
+    args = Args(
+        exporter_url="http://x",
+        slurm_exporter_url="http://z",
+        prometheus_url="http://y",
+        source="prometheus",
+    )
     runner = _build_runner(args)
     assert runner.simulators == {"dcgmi": None}
-    assert runner.urlmap == {"dcgm_exporter": None, "prometheus": "http://y"}
+    assert runner.urlmap == {
+        "dcgm_exporter": None,
+        "slurm_exporter": None,
+        "prometheus": "http://y",
+    }
 
 
 def test_build_runner_rejects_unknown_source():

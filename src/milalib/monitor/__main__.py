@@ -6,8 +6,13 @@ from dataclasses import dataclass, field
 from serieux import CommandLineArguments, deserialize, serialize
 
 from ..utils import Runner
-from .poll import DEVICE_KINDS, MetricRequest, MetricValue, metric_descriptions
+from .poll import MetricRequest, MetricValue, metric_descriptions
 from .stream import restrict_to_source, stream_metrics
+
+# Device names are node-dependent (how many GPUs/CPUs there are isn't known
+# without actually polling), so devices are only validated by shape/kind, not
+# by instance -- "gpu999" is accepted even on a 2-GPU node, but "gpuz" is not.
+DEVICE_KINDS = ("system", "job", "cpu<N>", "gpu<N>")
 
 
 @dataclass
@@ -30,12 +35,18 @@ class Args:
     # itself is not usable on this node
     exporter_url: str | None = None
 
-    # Base URL of a prometheus server, used as a fallback if neither dcgmi nor
-    # the dcgm exporter are usable on this node
+    # Base URL of a slurm-job-exporter /metrics endpoint, used as a fallback
+    # for GPU metrics if neither dcgmi nor the dcgm exporter are usable on this
+    # node, and as the only source of job-level memory/CPU metrics
+    slurm_exporter_url: str | None = None
+
+    # Base URL of a prometheus server, used as a fallback if none of dcgmi, the
+    # dcgm exporter, or slurm-job-exporter are usable on this node
     prometheus_url: str | None = None
 
-    # Force GPU metrics to come from this source only (dcgmi, dcgm_exporter, or
-    # prometheus) instead of trying them in order and falling back
+    # Force GPU metrics to come from this source only (dcgmi, dcgm_exporter,
+    # slurm_exporter, or prometheus) instead of trying them in order and
+    # falling back
     # [alias: -s]
     source: str | None = None
 
@@ -67,7 +78,13 @@ async def _list_metrics() -> None:
 
 
 def _build_runner(args: Args) -> Runner:
-    runner = Runner(urlmap={"dcgm_exporter": args.exporter_url, "prometheus": args.prometheus_url})
+    runner = Runner(
+        urlmap={
+            "dcgm_exporter": args.exporter_url,
+            "slurm_exporter": args.slurm_exporter_url,
+            "prometheus": args.prometheus_url,
+        }
+    )
     if args.source is not None:
         runner = restrict_to_source(runner, args.source)
     return runner
