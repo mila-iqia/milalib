@@ -13,7 +13,8 @@ from .stream import restrict_to_source, stream_metric_batches, stream_metrics
 # Device names are node-dependent (how many GPUs/CPUs there are isn't known
 # without actually polling), so devices are only validated by shape/kind, not
 # by instance -- "gpu999" is accepted even on a 2-GPU node, but "gpuz" is not.
-DEVICE_KINDS = ("system", "job", "cpu<N>", "gpu<N>")
+DEVICE_KINDS = ("system", "cpu<N>", "gpu<N>")
+# DEVICE_KINDS = ("system", "job", "cpu<N>", "gpu<N>")
 
 
 def _bold(text: str) -> str:

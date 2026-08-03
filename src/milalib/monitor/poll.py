@@ -447,8 +447,8 @@ def known_metric_names() -> set[str]:
     """All metric names any poller in this module can ever produce."""
     return (
         {f.name for f in _GPU_FIELDS}
-        | {f.name for f in _JOB_FIELDS}
-        | {d.name for d in _EXTRA_SLURM_METRIC_DESCRIPTIONS}
+        # | {f.name for f in _JOB_FIELDS}
+        # | {d.name for d in _EXTRA_SLURM_METRIC_DESCRIPTIONS}
         | {d.name for d in _SYSTEM_METRIC_DESCRIPTIONS}
     )
 
@@ -457,8 +457,8 @@ async def metric_descriptions(request: MetricRequest) -> list[MetricDescription]
     """Return the descriptions of the metrics available on this node."""
     all_descriptions = (
         [MetricDescription(name=f.name, description=f.description) for f in _GPU_FIELDS]
-        + [MetricDescription(name=f.name, description=f.description) for f in _JOB_FIELDS]
-        + _EXTRA_SLURM_METRIC_DESCRIPTIONS
+        # + [MetricDescription(name=f.name, description=f.description) for f in _JOB_FIELDS]
+        # + _EXTRA_SLURM_METRIC_DESCRIPTIONS
         + _SYSTEM_METRIC_DESCRIPTIONS
     )
     return [d for d in all_descriptions if request.wants(metric=d.name)]
@@ -714,90 +714,90 @@ async def poll_from_slurm_exporter(request: MetricRequest) -> list[MetricValue] 
     return values
 
 
-async def poll_from_slurm_exporter_jobs(request: MetricRequest) -> list[MetricValue] | None:
-    """Poll job-level memory, process/thread counts, and per-core CPU usage
-    from slurm-job-exporter, scoped to our Slurm job.
+# async def poll_from_slurm_exporter_jobs(request: MetricRequest) -> list[MetricValue] | None:
+#     """Poll job-level memory, process/thread counts, and per-core CPU usage
+#     from slurm-job-exporter, scoped to our Slurm job.
 
-    Unlike poll_from_slurm_exporter (its GPU-metric counterpart), this isn't
-    one of the interchangeable GPU sources -- these metrics have no other
-    source, so this is polled unconditionally rather than through
-    stream_metrics' fallback rotation.
+#     Unlike poll_from_slurm_exporter (its GPU-metric counterpart), this isn't
+#     one of the interchangeable GPU sources -- these metrics have no other
+#     source, so this is polled unconditionally rather than through
+#     stream_metrics' fallback rotation.
 
-    Returns None if there's no Slurm job to scope the query to, or the
-    exporter isn't reachable/configured.
-    """
-    runner = request.runner
-    job_id = runner.slurm_job_id()
-    if not job_id:
-        return None
+#     Returns None if there's no Slurm job to scope the query to, or the
+#     exporter isn't reachable/configured.
+#     """
+#     runner = request.runner
+#     job_id = runner.slurm_job_id()
+#     if not job_id:
+#         return None
 
-    response = await runner.get("slurm_exporter", "/metrics")
-    if response is None:
-        return None
+#     response = await runner.get("slurm_exporter", "/metrics")
+#     if response is None:
+#         return None
 
-    cpu_mapping = await real_cpu_mapping(runner)
-    physical_to_local_cpu = {physical: local for local, physical in cpu_mapping.items()}
+#     cpu_mapping = await real_cpu_mapping(runner)
+#     physical_to_local_cpu = {physical: local for local, physical in cpu_mapping.items()}
 
-    now = request.timestamp()
-    values = []
-    for family in text_string_to_metric_families(response.text):
-        for sample in family.samples:
-            if sample.labels.get("slurmjobid") != job_id:
-                continue
+#     now = request.timestamp()
+#     values = []
+#     for family in text_string_to_metric_families(response.text):
+#         for sample in family.samples:
+#             if sample.labels.get("slurmjobid") != job_id:
+#                 continue
 
-            job_field = _JOB_FIELD_BY_METRIC.get(family.name)
-            if job_field is not None:
-                if not request.wants(metric=job_field.name, device="job"):
-                    continue
-                values.append(
-                    MetricValue(
-                        timestamp=now,
-                        device="job",
-                        name=job_field.name,
-                        statistic="point",
-                        value=sample.value * job_field.slurm_exporter_scale,
-                        unit=job_field.unit,
-                    )
-                )
-                continue
+#             job_field = _JOB_FIELD_BY_METRIC.get(family.name)
+#             if job_field is not None:
+#                 if not request.wants(metric=job_field.name, device="job"):
+#                     continue
+#                 values.append(
+#                     MetricValue(
+#                         timestamp=now,
+#                         device="job",
+#                         name=job_field.name,
+#                         statistic="point",
+#                         value=sample.value * job_field.slurm_exporter_scale,
+#                         unit=job_field.unit,
+#                     )
+#                 )
+#                 continue
 
-            if family.name == "slurm_job_threads_count":
-                name = _THREAD_STATE_TO_METRIC.get(sample.labels.get("state"))
-                if name is None or not request.wants(metric=name, device="job"):
-                    continue
-                values.append(
-                    MetricValue(
-                        timestamp=now,
-                        device="job",
-                        name=name,
-                        statistic="point",
-                        value=sample.value,
-                        unit="count",
-                    )
-                )
-                continue
+#             if family.name == "slurm_job_threads_count":
+#                 name = _THREAD_STATE_TO_METRIC.get(sample.labels.get("state"))
+#                 if name is None or not request.wants(metric=name, device="job"):
+#                     continue
+#                 values.append(
+#                     MetricValue(
+#                         timestamp=now,
+#                         device="job",
+#                         name=name,
+#                         statistic="point",
+#                         value=sample.value,
+#                         unit="count",
+#                     )
+#                 )
+#                 continue
 
-            if family.name == "slurm_job_core_usage":
-                core = sample.labels.get("core", "")
-                if not core.isdigit():
-                    continue
-                local_id = physical_to_local_cpu.get(int(core))
-                if local_id is None:
-                    continue
-                device = f"cpu{local_id}"
-                if not request.wants(metric="cpu_core_usage", device=device):
-                    continue
-                values.append(
-                    MetricValue(
-                        timestamp=now,
-                        device=device,
-                        name="cpu_core_usage",
-                        statistic="total",
-                        value=sample.value,
-                        unit="ns",
-                    )
-                )
-    return values
+#             if family.name == "slurm_job_core_usage":
+#                 core = sample.labels.get("core", "")
+#                 if not core.isdigit():
+#                     continue
+#                 local_id = physical_to_local_cpu.get(int(core))
+#                 if local_id is None:
+#                     continue
+#                 device = f"cpu{local_id}"
+#                 if not request.wants(metric="cpu_core_usage", device=device):
+#                     continue
+#                 values.append(
+#                     MetricValue(
+#                         timestamp=now,
+#                         device=device,
+#                         name="cpu_core_usage",
+#                         statistic="total",
+#                         value=sample.value,
+#                         unit="ns",
+#                     )
+#                 )
+#     return values
 
 
 async def poll_system(request: MetricRequest) -> list[MetricValue]:

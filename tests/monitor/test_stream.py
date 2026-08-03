@@ -9,7 +9,7 @@ from milalib.monitor.poll import (
 )
 from milalib.monitor.stream import restrict_to_source, stream_metric_batches, stream_metrics
 
-from ..common import SLURM_EXPORTER_CPU_RANGE, make_runner
+from ..common import make_runner
 
 
 async def collect(agen, n):
@@ -99,22 +99,22 @@ async def test_stream_metrics_slurm_exporter_before_prometheus(slurm_exporter_ur
     assert {v.device for v in values} == {"gpu0", "gpu1"}
 
 
-async def test_stream_metrics_includes_slurm_exporter_jobs(slurm_exporter_url):
-    # job-level/per-core metrics are polled unconditionally, same as poll_system
-    request = MetricRequest(
-        runner=make_runner(
-            ngpus=0,
-            slurm_exporter_url=slurm_exporter_url,
-            slurm_job_id="100001",
-            cpuset=SLURM_EXPORTER_CPU_RANGE,
-        ),
-        metrics={"job_mem_usage", "cpu_core_usage"},
-    )
-    values = await collect(stream_metrics(request, interval=0.01), 2)
-    assert values
-    names = {v.name for v in values}
-    assert "job_mem_usage" in names
-    assert "cpu_core_usage" in names
+# async def test_stream_metrics_includes_slurm_exporter_jobs(slurm_exporter_url):
+#     # job-level/per-core metrics are polled unconditionally, same as poll_system
+#     request = MetricRequest(
+#         runner=make_runner(
+#             ngpus=0,
+#             slurm_exporter_url=slurm_exporter_url,
+#             slurm_job_id="100001",
+#             cpuset=SLURM_EXPORTER_CPU_RANGE,
+#         ),
+#         metrics={"job_mem_usage", "cpu_core_usage"},
+#     )
+#     values = await collect(stream_metrics(request, interval=0.01), 2)
+#     assert values
+#     names = {v.name for v in values}
+#     assert "job_mem_usage" in names
+#     assert "cpu_core_usage" in names
 
 
 async def test_stream_metric_batches_groups_a_whole_cycle():

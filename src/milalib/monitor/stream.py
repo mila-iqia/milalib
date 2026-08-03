@@ -10,7 +10,7 @@ from .poll import (
     poll_from_dcgmi,
     poll_from_prometheus,
     poll_from_slurm_exporter,
-    poll_from_slurm_exporter_jobs,
+    # poll_from_slurm_exporter_jobs,
     poll_system,
 )
 
@@ -83,9 +83,9 @@ async def stream_metric_batches(
     while True:
         values = list(await poll_system(request))
 
-        job_values = await poll_from_slurm_exporter_jobs(request)
-        if job_values is not None:
-            values.extend(job_values)
+        # job_values = await poll_from_slurm_exporter_jobs(request)
+        # if job_values is not None:
+        #     values.extend(job_values)
 
         while candidates:
             gpu_values = await candidates[0](request)
