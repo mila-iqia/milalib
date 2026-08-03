@@ -418,22 +418,22 @@ _JOB_FIELDS = [
 ]
 _JOB_FIELD_BY_METRIC = {f.slurm_exporter_metric: f for f in _JOB_FIELDS}
 
-# slurm_job_threads_count splits into two metrics by its "state" label instead
-# of one field per metric name, and slurm_job_core_usage_total is per-core --
-# both handled as their own cases in poll_from_slurm_exporter rather than via
-# _JOB_FIELDS.
-_EXTRA_SLURM_METRIC_DESCRIPTIONS = [
-    MetricDescription(
-        name="job_threads_running", description="Number of running threads in the job"
-    ),
-    MetricDescription(
-        name="job_threads_sleeping", description="Number of sleeping threads in the job"
-    ),
-    MetricDescription(
-        name="cpu_core_usage",
-        description="Cumulative CPU time used on one of the job's allocated cores",
-    ),
-]
+# # slurm_job_threads_count splits into two metrics by its "state" label instead
+# # of one field per metric name, and slurm_job_core_usage_total is per-core --
+# # both handled as their own cases in poll_from_slurm_exporter rather than via
+# # _JOB_FIELDS.
+# _EXTRA_SLURM_METRIC_DESCRIPTIONS = [
+#     MetricDescription(
+#         name="job_threads_running", description="Number of running threads in the job"
+#     ),
+#     MetricDescription(
+#         name="job_threads_sleeping", description="Number of sleeping threads in the job"
+#     ),
+#     MetricDescription(
+#         name="cpu_core_usage",
+#         description="Cumulative CPU time used on one of the job's allocated cores",
+#     ),
+# ]
 
 _SYSTEM_METRIC_DESCRIPTIONS = [
     MetricDescription(name="cpu_util", description="Per-core CPU utilization"),

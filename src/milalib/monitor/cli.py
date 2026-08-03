@@ -2,20 +2,49 @@ import asyncio
 import json
 import sys
 from contextlib import aclosing
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from serieux import CommandLineArguments, deserialize, serialize
 
 from ..place import directory
 from ..utils import Runner
 from .poll import MetricRequest, MetricValue, metric_descriptions
-from .stream import restrict_to_source, stream_metric_batches, stream_metrics
+from .stream import stream_metric_batches, stream_metrics
 
 # Device names are node-dependent (how many GPUs/CPUs there are isn't known
 # without actually polling), so devices are only validated by shape/kind, not
 # by instance -- "gpu999" is accepted even on a 2-GPU node, but "gpuz" is not.
 DEVICE_KINDS = ("system", "cpu<N>", "gpu<N>")
 # DEVICE_KINDS = ("system", "job", "cpu<N>", "gpu<N>")
+# Sources disabled by clearing a urlmap entry rather than a simulators override
+# (dcgmi is the only one that goes through Runner.exec instead of Runner.get).
+_URLMAP_SOURCES = ("dcgm_exporter", "slurm_exporter", "prometheus")
+
+GPU_SOURCE_NAMES = ("dcgmi", "dcgm_exporter", "slurm_exporter", "prometheus")
+
+
+def restrict_to_source(runner: Runner, source: str) -> Runner:
+    """Return a copy of `runner` tweaked so only `source` can supply GPU metrics.
+
+    dcgmi is disabled by forcing its command to be unusable (regardless of
+    whether a real one is on PATH), and dcgm_exporter/slurm_exporter/prometheus
+    are disabled by clearing their urlmap entries -- either way the
+    corresponding poller returns None and stream_metrics drops it from the
+    rotation for good, leaving only `source` as a candidate.
+    """
+    if source not in GPU_SOURCE_NAMES:
+        raise ValueError(
+            f"Unknown source {source!r}; must be one of {', '.join(GPU_SOURCE_NAMES)}"
+        )
+
+    simulators = dict(runner.simulators)
+    urlmap = dict(runner.urlmap)
+    if source != "dcgmi":
+        simulators["dcgmi"] = None
+    for name in _URLMAP_SOURCES:
+        if source != name:
+            urlmap[name] = None
+    return replace(runner, simulators=simulators, urlmap=urlmap)
 
 
 def _bold(text: str) -> str:
