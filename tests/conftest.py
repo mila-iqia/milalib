@@ -1,0 +1,57 @@
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from .common import MILASIM_NGPUS, MILASIM_SEED, free_port
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(scope="session")
+def exporter_url():
+    """Run tests/sim/exporter_sim.py and yield the base URL it serves.
+
+    Seed and GPU count match the ones make_runner passes to the CLI simulators,
+    so the UUIDs the exporter reports for GPU i agree with theirs.
+    """
+    port = free_port()
+    url = f"http://127.0.0.1:{port}"
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "tests.sim.exporter_sim",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--seed",
+            MILASIM_SEED,
+            "--num-gpus",
+            MILASIM_NGPUS,
+        ],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while True:
+            if proc.poll() is not None:
+                raise RuntimeError(f"exporter_sim exited with code {proc.returncode}")
+            try:
+                urllib.request.urlopen(f"{url}/metrics", timeout=1).read()
+                break
+            except (urllib.error.URLError, OSError):
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(0.05)
+        yield url
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

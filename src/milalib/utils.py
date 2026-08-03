@@ -8,7 +8,7 @@ import niquests
 logger = logging.getLogger(__name__)
 
 
-@dataclass(kw_only=True)
+@dataclass(kw_only=True, eq=False)
 class Runner:
     simulators: dict = field(default_factory=dict)
     urlmap: dict = field(default_factory=dict)

@@ -1,5 +1,8 @@
 import asyncio
+import functools
 import re
+
+from prometheus_client.parser import text_string_to_metric_families
 
 from ..utils import Runner
 
@@ -59,6 +62,34 @@ async def gpumap_from_dcgmi(runner=Runner()):
     return idmap
 
 
+async def gpumap_from_dcgmi_exporter(runner=Runner()):
+    """Map each physical DCGM GPU ID to its device UUID, or None if unavailable.
+
+    dcgm-exporter labels every per-GPU series it exposes on ``/metrics`` with
+    both the DCGM GPU ID and the UUID, so any of them will do:
+
+        DCGM_FI_DEV_SM_CLOCK{gpu="0",UUID="GPU-4004a4af-1c64-...",...} 300
+
+    Like dcgmi itself, the exporter talks to nv-hostengine directly and so
+    reports every GPU on the host, not just the ones allocated to us.
+    """
+    response = await runner.get("dcgmi_exporter", "/metrics")
+    if response is None:
+        return None
+    idmap = {}
+    for family in text_string_to_metric_families(response.text):
+        for sample in family.samples:
+            gpu_id = sample.labels.get("gpu", "")
+            uuid = sample.labels.get("UUID", "")
+            if gpu_id.isdigit() and uuid:
+                idmap[int(gpu_id)] = uuid
+    if not idmap:
+        return None
+    # Sample order follows the exporter's metric catalogue, not the GPU IDs
+    return dict(sorted(idmap.items()))
+
+
+@functools.lru_cache
 async def real_gpu_mapping(runner=Runner()) -> dict[int, int]:
     """Return the physical DCGM entity IDs for the GPUs allocated to this process.
 
@@ -71,6 +102,8 @@ async def real_gpu_mapping(runner=Runner()) -> dict[int, int]:
     if not ours:
         return {}
     theirs = await gpumap_from_dcgmi(runner)
+    if theirs is None:
+        theirs = await gpumap_from_dcgmi_exporter(runner)
     if not theirs:
         return {}
     physical = {uuid: gpu_id for gpu_id, uuid in theirs.items()}

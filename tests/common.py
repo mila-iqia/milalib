@@ -1,4 +1,17 @@
+import socket
+
 from milalib.utils import Runner
+
+MILASIM_SEED = "90"
+MILASIM_NGPUS = "8"
+
+
+def free_port():
+    """A port nothing is listening on -- either to bind a sim server to, or to
+    point a client at to simulate a service that is down."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
 
 
 def make_runner(
@@ -6,7 +19,7 @@ def make_runner(
     dcgmi_exists=True,
     exporter_url=None,
     prometheus_url=None,
-    ngpus=8,
+    ngpus=int(MILASIM_NGPUS),
     mapping=[],
 ):
     return Runner(
@@ -19,7 +32,7 @@ def make_runner(
             "prometheus": prometheus_url,
         },
         env={
-            "MILASIM_SEED": "90",
+            "MILASIM_SEED": MILASIM_SEED,
             "MILASIM_NGPUS": str(ngpus),
             "MILASIM_GPU_MAPPING": ",".join(map(str, mapping)),
             "CUDA_VISIBLE_DEVICES": "",
