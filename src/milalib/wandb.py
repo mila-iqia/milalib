@@ -23,7 +23,7 @@ import atexit
 import logging
 import threading
 from collections.abc import Callable, Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .monitor.poll import MetricRequest, MetricValue
 from .monitor.stream import stream_metric_batches
@@ -80,7 +80,7 @@ class WandbMonitor:
     prefix: str = DEFAULT_PREFIX
 
     # Command runner / url getter, to point the pollers at exporters or fakes
-    runner: Runner = field(default_factory=Runner)
+    runner: Runner = None
 
     # Where to send each cycle's data; defaults to wandb.log
     log: Callable[[dict], None] | None = None

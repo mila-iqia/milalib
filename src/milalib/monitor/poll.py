@@ -23,18 +23,23 @@ _MEMMAX_PATH = "/sys/fs/cgroup/system.slice/slurmstepd.scope/job_{job_id}/memory
 @dataclass(kw_only=True)
 class MetricRequest:
     # The command runner / url getter
-    runner: Runner
+    runner: Runner = None
 
     # The set of metric names we want to get, or True for all of them
     metrics: bool | set[str] = True
 
-    # The set of devices we want metrics for, or True for all of them
+    # The set of devices we want metrics for, or True for all of them. Each
+    # member is interpreted as a regex, not a literal device name.
     devices: bool | set[str] = True
 
     # A frozen timestamp to return, or 0 to use the current time
     frozen_time: int = 0
 
     def __post_init__(self):
+        if self.runner is None:
+            from ..place import directory
+
+            self.runner = directory.here().make_runner()
         if self.metrics is not True:
             unknown = set(self.metrics) - known_metric_names()
             if unknown:
@@ -43,6 +48,10 @@ class MetricRequest:
             unknown = {d for d in self.devices if not _DEVICE_KIND_RE.match(d)}
             if unknown:
                 raise ValueError(f"Unknown device(s): {', '.join(sorted(unknown))}")
+        if self.devices is True:
+            self._devices_re = re.compile(".*")
+        else:
+            self._devices_re = re.compile("|".join(f"(?:{pattern})" for pattern in self.devices))
 
     def timestamp(self):
         return self.frozen_time or time.time()
@@ -50,7 +59,7 @@ class MetricRequest:
     def wants(self, *, metric: str | None = None, device: str | None = None) -> bool:
         if metric is not None and not (self.metrics is True or metric in self.metrics):
             return False
-        return not (device is not None and not (self.devices is True or device in self.devices))
+        return device is None or bool(self._devices_re.fullmatch(device))
 
 
 @dataclass(kw_only=True)
@@ -416,7 +425,7 @@ _JOB_FIELDS = [
         slurm_exporter_metric="slurm_job_process_count",
     ),
 ]
-_JOB_FIELD_BY_METRIC = {f.slurm_exporter_metric: f for f in _JOB_FIELDS}
+# _JOB_FIELD_BY_METRIC = {f.slurm_exporter_metric: f for f in _JOB_FIELDS}
 
 # # slurm_job_threads_count splits into two metrics by its "state" label instead
 # # of one field per metric name, and slurm_job_core_usage_total is per-core --
