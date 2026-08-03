@@ -53,12 +53,14 @@ watcher = monitor(
     interval=5,
     metrics=["gpu_util", "power"],
     devices=["gpu0"],
-    prefix="milalib_",  # optional prefix
     log=wandb.log,  # optional, defaults to wandb.log
 )
 ...  # train
 watcher.stop()
 ```
+
+> [!TIP]
+> Run `milalib monitor -l` to view the list of available metrics.
 
 Or, scoped to a block:
 
