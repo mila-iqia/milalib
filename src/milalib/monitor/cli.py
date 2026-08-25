@@ -113,6 +113,8 @@ class Monitor:
         metrics = self.metrics
         if self.metrics and "all" in self.metrics:
             metrics = True
+        elif not self.metrics:
+            metrics = None
 
         if self.list:
             asyncio.run(_list_metrics())
